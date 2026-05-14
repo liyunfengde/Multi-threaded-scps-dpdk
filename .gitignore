@@ -1,0 +1,46 @@
+# Editor metadata
+.vscode/
+
+# Legacy VCS metadata
+**/cvs/
+
+# DPDK / build output
+build/
+apps/build/
+source/build/
+apps/apps/
+apps/arm64-armv8a-linuxapp-gcc/
+
+# Object and dependency files
+*.o
+*.a
+*.so
+*.d
+*.cmd
+*~
+
+# Linker maps and executables
+*.map
+gateway
+gateway-dpdk
+gateway_r
+scps_ttcp
+scps_init
+scps_resp
+ramp
+utils/gw_route_cmdr/gw_route_cmdr
+
+# Generated helper hooks
+source/arm64-armv8a-linuxapp-gcc/_postbuild
+source/arm64-armv8a-linuxapp-gcc/_postinstall
+source/source/x86_64-native-linuxapp-gcc/_postbuild
+source/source/x86_64-native-linuxapp-gcc/_postclean
+source/source/x86_64-native-linuxapp-gcc/_postinstall
+
+# Logs and transient runtime files
+*.log
+*.tmp
+
+# OS junk
+Thumbs.db
+.DS_Store
