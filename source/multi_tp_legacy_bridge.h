@@ -19,6 +19,8 @@ int multi_tp_legacy_bridge_handle_packet(multi_tp_worker_ctx *worker,
     const multi_tp_ingress_pkt *pkt);
 int multi_tp_legacy_bridge_run_maintenance(multi_tp_worker_ctx *worker,
     bool force);
+const GW_ifs *multi_tp_legacy_bridge_template_gw_ifs_ref(void);
+void multi_tp_legacy_bridge_sync_template_gw_ifs(void);
 void multi_tp_legacy_bridge_release_worker(multi_tp_worker_ctx *worker);
 void multi_tp_legacy_bridge_get_stats(multi_tp_legacy_stats *stats);
 

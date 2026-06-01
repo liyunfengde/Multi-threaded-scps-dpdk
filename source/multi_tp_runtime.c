@@ -48,19 +48,22 @@ extern struct rte_mempool *l2fwd_pktmbuf_pool;
  * 3. 调用者功能：
  *    multi_tp_ingress_from_mbuf() 负责把 DPDK mbuf 转成运行时统一的 ingress 包。 */
 static void multi_tp_normalize_key(multi_tp_flow_key *key,
-    uint32_t src_addr,
-    uint32_t dst_addr,
-    uint16_t src_port,
-    uint16_t dst_port,
-    uint8_t proto)
+                                   uint32_t src_addr,
+                                   uint32_t dst_addr,
+                                   uint16_t src_port,
+                                   uint16_t dst_port,
+                                   uint8_t proto)
 {
     if ((src_addr < dst_addr) ||
-        (src_addr == dst_addr && src_port <= dst_port)) {
+        (src_addr == dst_addr && src_port <= dst_port))
+    {
         key->addr_lo = src_addr;
         key->addr_hi = dst_addr;
         key->port_lo = src_port;
         key->port_hi = dst_port;
-    } else {
+    }
+    else
+    {
         key->addr_lo = dst_addr;
         key->addr_hi = src_addr;
         key->port_lo = dst_port;
@@ -72,10 +75,11 @@ static void multi_tp_normalize_key(multi_tp_flow_key *key,
 static uint32_t multi_tp_hash_key(const multi_tp_flow_key *key)
 {
     uint32_t hash = 2166136261u;
-    const uint8_t *bytes = (const uint8_t *) key;
+    const uint8_t *bytes = (const uint8_t *)key;
     size_t i;
 
-    for (i = 0; i < sizeof(*key); i++) {
+    for (i = 0; i < sizeof(*key); i++)
+    {
         hash ^= bytes[i];
         hash *= 16777619u;
     }
@@ -83,20 +87,21 @@ static uint32_t multi_tp_hash_key(const multi_tp_flow_key *key)
 }
 
 static void multi_tp_ring_name(char *buffer,
-    size_t buffer_len,
-    const char *prefix,
-    unsigned worker_id)
+                               size_t buffer_len,
+                               const char *prefix,
+                               unsigned worker_id)
 {
     snprintf(buffer, buffer_len, "%s_%u", prefix, worker_id);
 }
 
 static multi_tp_ctrl_msg *multi_tp_alloc_ctrl_msg(multi_tp_ctrl_type type,
-    uint64_t config_generation)
+                                                  uint64_t config_generation)
 {
     multi_tp_ctrl_msg *msg;
 
-    msg = (multi_tp_ctrl_msg *) my_malloc(sizeof(*msg));
-    if (msg == NULL) {
+    msg = (multi_tp_ctrl_msg *)my_malloc(sizeof(*msg));
+    if (msg == NULL)
+    {
         return NULL;
     }
 
@@ -115,9 +120,14 @@ static multi_tp_ctrl_msg *multi_tp_alloc_ctrl_msg(multi_tp_ctrl_type type,
  *    multi_tp_worker_poll_ctrl() 负责消费 ctrl_ring 上的 INIT/RELOAD/STOP
  *    控制消息。 */
 static void multi_tp_proto_ctx_init(multi_tp_worker_ctx *worker,
-    uint64_t config_generation)
+                                    uint64_t config_generation)
 {
-    if (worker == NULL) {
+    scps_runtime_context *runtime;
+    scps_runtime_context *saved_runtime;
+    GW_ifs *src_gw_cfg;
+
+    if (worker == NULL)
+    {
         return;
     }
 
@@ -127,22 +137,71 @@ static void multi_tp_proto_ctx_init(multi_tp_worker_ctx *worker,
     worker->proto_ctx.worker_id = worker->worker_id;
     worker->proto_ctx.initialized = true;
     worker->proto_ctx.config_generation = config_generation;
+    src_gw_cfg = multi_tp_legacy_bridge_template_gw_ifs_ref();
     memcpy(&worker->proto_ctx.gw_cfg,
-        scps_runtime_gw_ifs_ref(),
-        sizeof(worker->proto_ctx.gw_cfg));
+           src_gw_cfg,
+           sizeof(worker->proto_ctx.gw_cfg));
+    printf("PROTO_CTX_INIT: worker=%u gen=%" PRIu64 " src_aif=%d src_bif=%d dst_aif=%d dst_bif=%d\n",
+           worker->worker_id,
+           config_generation,
+           src_gw_cfg->aif_divport,
+           src_gw_cfg->bif_divport,
+           worker->proto_ctx.gw_cfg.aif_divport,
+           worker->proto_ctx.gw_cfg.bif_divport);
+    runtime = (scps_runtime_context *)worker->legacy_runtime;
+    if (runtime != NULL)
+    {
+        saved_runtime = scps_runtime_context_current();
+        scps_runtime_context_set(runtime);
+        gw_ifs = worker->proto_ctx.gw_cfg;
+        printf("PROTO_CTX_INIT_APPLY: worker=%u gen=%" PRIu64 " runtime_aif=%d runtime_bif=%d\n",
+               worker->worker_id,
+               config_generation,
+               gw_ifs.aif_divport,
+               gw_ifs.bif_divport);
+        scps_runtime_context_set(saved_runtime);
+        runtime->config_generation = config_generation;
+    }
 }
 
 static void multi_tp_proto_ctx_reload(multi_tp_worker_ctx *worker,
-    uint64_t config_generation)
+                                      uint64_t config_generation)
 {
-    if (worker == NULL) {
+    scps_runtime_context *runtime;
+    scps_runtime_context *saved_runtime;
+    GW_ifs *src_gw_cfg;
+
+    if (worker == NULL)
+    {
         return;
     }
 
     worker->proto_ctx.config_generation = config_generation;
+    src_gw_cfg = multi_tp_legacy_bridge_template_gw_ifs_ref();
     memcpy(&worker->proto_ctx.gw_cfg,
-        scps_runtime_gw_ifs_ref(),
-        sizeof(worker->proto_ctx.gw_cfg));
+           src_gw_cfg,
+           sizeof(worker->proto_ctx.gw_cfg));
+    printf("PROTO_CTX_RELOAD: worker=%u gen=%" PRIu64 " src_aif=%d src_bif=%d dst_aif=%d dst_bif=%d\n",
+           worker->worker_id,
+           config_generation,
+           src_gw_cfg->aif_divport,
+           src_gw_cfg->bif_divport,
+           worker->proto_ctx.gw_cfg.aif_divport,
+           worker->proto_ctx.gw_cfg.bif_divport);
+    runtime = (scps_runtime_context *)worker->legacy_runtime;
+    if (runtime != NULL)
+    {
+        saved_runtime = scps_runtime_context_current();
+        scps_runtime_context_set(runtime);
+        gw_ifs = worker->proto_ctx.gw_cfg;
+        printf("PROTO_CTX_RELOAD_APPLY: worker=%u gen=%" PRIu64 " runtime_aif=%d runtime_bif=%d\n",
+               worker->worker_id,
+               config_generation,
+               gw_ifs.aif_divport,
+               gw_ifs.bif_divport);
+        scps_runtime_context_set(saved_runtime);
+        runtime->config_generation = config_generation;
+    }
 }
 
 /* worker 控制消息处理入口
@@ -157,21 +216,25 @@ static void multi_tp_worker_poll_ctrl(multi_tp_worker_ctx *worker)
 {
     multi_tp_ctrl_msg *msg = NULL;
 
-    if (worker == NULL || worker->ctrl_ring == NULL) {
+    if (worker == NULL || worker->ctrl_ring == NULL)
+    {
         return;
     }
 
     /* ctrl_ring 不是走数据包，而是走控制消息：
      * 例如初始化上下文、刷新配置、通知停止。 */
-    while (rte_ring_dequeue(worker->ctrl_ring, (void **) &msg) == 0) {
-        if (msg == NULL) {
+    while (rte_ring_dequeue(worker->ctrl_ring, (void **)&msg) == 0)
+    {
+        if (msg == NULL)
+        {
             continue;
         }
 
         worker->ctrl_messages++;
         worker->proto_ctx.ctrl_messages_seen++;
 
-        switch (msg->type) {
+        switch (msg->type)
+        {
         case MULTI_TP_CTRL_INIT_CONTEXT:
             multi_tp_proto_ctx_init(worker, msg->config_generation);
             break;
@@ -179,7 +242,8 @@ static void multi_tp_worker_poll_ctrl(multi_tp_worker_ctx *worker)
             multi_tp_proto_ctx_reload(worker, msg->config_generation);
             break;
         case MULTI_TP_CTRL_STOP:
-            if (worker->stop_requested != NULL) {
+            if (worker->stop_requested != NULL)
+            {
                 *(worker->stop_requested) = 1;
             }
             break;
@@ -200,34 +264,44 @@ static void multi_tp_worker_poll_ctrl(multi_tp_worker_ctx *worker)
  * 3. 调用者功能：
  *    multi_tp_worker_main() 从 rx_ring 取包并调度该 worker 的整个处理流程。 */
 static void multi_tp_worker_handle_packet(multi_tp_worker_ctx *worker,
-    multi_tp_ingress_pkt *pkt)
+                                          multi_tp_ingress_pkt *pkt)
 {
     int rc;
 
-    if (worker == NULL || pkt == NULL) {
+    if (worker == NULL || pkt == NULL)
+    {
         return;
     }
 
-    if (!worker->proto_ctx.initialized) {
+    if (!worker->proto_ctx.initialized)
+    {
         return;
     }
 
     worker->proto_ctx.packets_seen++;
 
-    if (pkt->flow.proto == IPPROTO_TCP) {
+    if (pkt->flow.proto == IPPROTO_TCP)
+    {
         worker->tcp_packets++;
-    } else if (pkt->flow.proto == IPPROTO_UDP) {
+    }
+    else if (pkt->flow.proto == IPPROTO_UDP)
+    {
         worker->udp_packets++;
-    } else {
+    }
+    else
+    {
         worker->other_packets++;
     }
 
     /* 真正的协议处理不在 runtime 里直接展开，
      * 而是通过 bridge 进入该 worker 私有的 legacy runtime。 */
     rc = multi_tp_legacy_bridge_handle_packet(worker, pkt);
-    if (rc != 0) {
+    if (rc != 0)
+    {
         worker->dropped_packets++;
-    } else {
+    }
+    else
+    {
         multi_tp_legacy_bridge_run_maintenance(worker, false);
     }
 }
@@ -241,24 +315,28 @@ static void multi_tp_worker_handle_packet(multi_tp_worker_ctx *worker,
  * 3. 调用者功能：
  *    它们分别负责启动后初始化 worker、通知 worker 停止、广播配置刷新。 */
 static int multi_tp_broadcast_ctrl(multi_tp_runtime *runtime,
-    multi_tp_ctrl_type type)
+                                   multi_tp_ctrl_type type)
 {
     unsigned i;
 
-    if (runtime == NULL) {
+    if (runtime == NULL)
+    {
         return -1;
     }
 
-    for (i = 0; i < runtime->worker_count; i++) {
+    for (i = 0; i < runtime->worker_count; i++)
+    {
         /* 给每个 worker 预先克隆私有上下文，避免等包到了再临时建协议栈状态。 */
         multi_tp_ctrl_msg *msg;
 
         msg = multi_tp_alloc_ctrl_msg(type, runtime->config_generation);
-        if (msg == NULL) {
+        if (msg == NULL)
+        {
             return -1;
         }
 
-        if (rte_ring_enqueue(runtime->workers[i].ctrl_ring, msg) < 0) {
+        if (rte_ring_enqueue(runtime->workers[i].ctrl_ring, msg) < 0)
+        {
             my_free(msg);
             runtime->workers[i].dropped_packets++;
             return -1;
@@ -272,12 +350,15 @@ int multi_tp_runtime_reload_active_config(void)
 {
     multi_tp_runtime *runtime = g_multi_tp_active_runtime;
 
-    if (runtime == NULL) {
+    if (runtime == NULL)
+    {
         return 0;
     }
 
+    multi_tp_legacy_bridge_sync_template_gw_ifs();
     runtime->config_generation++;
-    if (multi_tp_broadcast_ctrl(runtime, MULTI_TP_CTRL_RELOAD_CONFIG) != 0) {
+    if (multi_tp_broadcast_ctrl(runtime, MULTI_TP_CTRL_RELOAD_CONFIG) != 0)
+    {
         return -1;
     }
 
@@ -286,11 +367,13 @@ int multi_tp_runtime_reload_active_config(void)
 
 static void multi_tp_free_tx_desc(multi_tp_tx_desc *desc)
 {
-    if (desc == NULL) {
+    if (desc == NULL)
+    {
         return;
     }
 
-    if (desc->pkt_data != NULL) {
+    if (desc->pkt_data != NULL)
+    {
         my_free(desc->pkt_data);
     }
     my_free(desc);
@@ -301,22 +384,29 @@ static void multi_tp_drain_worker_rings(multi_tp_worker_ctx *worker)
     multi_tp_ingress_pkt *pkt = NULL;
     multi_tp_ctrl_msg *msg = NULL;
 
-    if (worker == NULL) {
+    if (worker == NULL)
+    {
         return;
     }
 
-    if (worker->rx_ring != NULL) {
-        while (rte_ring_dequeue(worker->rx_ring, (void **) &pkt) == 0) {
-            if (pkt != NULL) {
+    if (worker->rx_ring != NULL)
+    {
+        while (rte_ring_dequeue(worker->rx_ring, (void **)&pkt) == 0)
+        {
+            if (pkt != NULL)
+            {
                 my_free(pkt);
             }
             pkt = NULL;
         }
     }
 
-    if (worker->ctrl_ring != NULL) {
-        while (rte_ring_dequeue(worker->ctrl_ring, (void **) &msg) == 0) {
-            if (msg != NULL) {
+    if (worker->ctrl_ring != NULL)
+    {
+        while (rte_ring_dequeue(worker->ctrl_ring, (void **)&msg) == 0)
+        {
+            if (msg != NULL)
+            {
                 my_free(msg);
             }
             msg = NULL;
@@ -328,11 +418,13 @@ static void multi_tp_drain_tx_ring(multi_tp_runtime *runtime)
 {
     multi_tp_tx_desc *desc = NULL;
 
-    if (runtime == NULL || runtime->tx_ring == NULL) {
+    if (runtime == NULL || runtime->tx_ring == NULL)
+    {
         return;
     }
 
-    while (rte_ring_dequeue(runtime->tx_ring, (void **) &desc) == 0) {
+    while (rte_ring_dequeue(runtime->tx_ring, (void **)&desc) == 0)
+    {
         multi_tp_free_tx_desc(desc);
         desc = NULL;
     }
@@ -343,46 +435,48 @@ static void multi_tp_dump_stats(const multi_tp_runtime *runtime)
     unsigned i;
     multi_tp_legacy_stats legacy_stats;
 
-    if (runtime == NULL) {
+    if (runtime == NULL)
+    {
         return;
     }
 
     printf("multi-tp runtime stats:\n");
-    for (i = 0; i < runtime->worker_count; i++) {
+    for (i = 0; i < runtime->worker_count; i++)
+    {
         const multi_tp_worker_ctx *worker = &runtime->workers[i];
 
         printf("  worker %u: rx=%" PRIu64 " tcp=%" PRIu64 " udp=%" PRIu64
                " other=%" PRIu64 " dropped=%" PRIu64
                " ctrl=%" PRIu64 " proto_pkts=%" PRIu64
                " delivered=%" PRIu64 " maint=%" PRIu64 " gen=%" PRIu64 "\n",
-            worker->worker_id,
-            worker->rx_packets,
-            worker->tcp_packets,
-            worker->udp_packets,
-            worker->other_packets,
-            worker->dropped_packets,
-            worker->ctrl_messages,
-            worker->proto_ctx.packets_seen,
-            worker->proto_ctx.packets_delivered,
-            worker->proto_ctx.maintenance_runs,
-            worker->proto_ctx.config_generation);
+               worker->worker_id,
+               worker->rx_packets,
+               worker->tcp_packets,
+               worker->udp_packets,
+               worker->other_packets,
+               worker->dropped_packets,
+               worker->ctrl_messages,
+               worker->proto_ctx.packets_seen,
+               worker->proto_ctx.packets_delivered,
+               worker->proto_ctx.maintenance_runs,
+               worker->proto_ctx.config_generation);
     }
 
     multi_tp_legacy_bridge_get_stats(&legacy_stats);
     printf("  legacy bridge: init=%" PRIu64 " tcp=%" PRIu64 " udp=%" PRIu64
            " other=%" PRIu64 " maint=%" PRIu64
            " init_fail=%" PRIu64 " pkt_fail=%" PRIu64 "\n",
-        legacy_stats.init_calls,
-        legacy_stats.tcp_calls,
-        legacy_stats.udp_calls,
-        legacy_stats.other_calls,
-        legacy_stats.maintenance_calls,
-        legacy_stats.init_failures,
-        legacy_stats.packet_failures);
+           legacy_stats.init_calls,
+           legacy_stats.tcp_calls,
+           legacy_stats.udp_calls,
+           legacy_stats.other_calls,
+           legacy_stats.maintenance_calls,
+           legacy_stats.init_failures,
+           legacy_stats.packet_failures);
     printf("  tx path: enqueued=%" PRIu64 " sent=%" PRIu64 " dropped=%" PRIu64 "\n",
-        runtime->tx_enqueued,
-        runtime->tx_sent,
-        runtime->tx_dropped);
+           runtime->tx_enqueued,
+           runtime->tx_sent,
+           runtime->tx_dropped);
 }
 
 /* worker 主循环
@@ -396,28 +490,44 @@ static void multi_tp_dump_stats(const multi_tp_runtime *runtime)
  *    推进到“线程已启动”的工作状态。 */
 static void *multi_tp_worker_main(void *opaque)
 {
-    multi_tp_worker_ctx *worker = (multi_tp_worker_ctx *) opaque;
+    multi_tp_worker_ctx *worker = (multi_tp_worker_ctx *)opaque;
+    bool init_wait_logged = false;
 
     /* worker 主循环：
      * 1. 先处理控制消息
      * 2. 再处理分配给自己的 flow 分片
      * 3. 空闲时驱动定时器/维护逻辑 */
-    while (worker->stop_requested == NULL || !(*worker->stop_requested)) {
+    while (worker->stop_requested == NULL || !(*worker->stop_requested))
+    {
         multi_tp_ingress_pkt *pkt = NULL;
 
         multi_tp_worker_poll_ctrl(worker);
 
-        if (rte_ring_dequeue(worker->rx_ring, (void **) &pkt) < 0) {
+        if (rte_ring_dequeue(worker->rx_ring, (void **)&pkt) < 0)
+        {
             multi_tp_legacy_bridge_run_maintenance(worker, false);
+            if (!worker->proto_ctx.initialized && !init_wait_logged)
+            {
+                printf("multi-TP worker %u waiting for INIT_CONTEXT\n",
+                       worker->worker_id);
+                init_wait_logged = true;
+            }
             usleep(1000);
             continue;
         }
 
-        if (pkt == NULL) {
+        if (pkt == NULL)
+        {
             continue;
         }
 
         worker->rx_packets++;
+        if (worker->rx_packets == 1)
+        {
+            printf("multi-TP worker %u received first packet on port %u\n",
+                   worker->worker_id,
+                   pkt->ingress_port);
+        }
         multi_tp_worker_handle_packet(worker, pkt);
         my_free(pkt);
     }
@@ -437,43 +547,54 @@ static void *multi_tp_worker_main(void *opaque)
  *    只要入队发送请求，就一定有消费者处理。 */
 static void *multi_tp_tx_main(void *opaque)
 {
-    multi_tp_runtime *runtime = (multi_tp_runtime *) opaque;
+    multi_tp_runtime *runtime = (multi_tp_runtime *)opaque;
+    bool first_tx_logged = false;
+    bool first_tx_drop_logged = false;
+    bool first_ipv4_tx_logged = false;
 
     /* TX 被集中到一个线程里统一处理：
      * worker 只负责提交发送描述符，不直接碰 DPDK TX。 */
-    while (!runtime->stop_requested) {
+    while (!runtime->stop_requested)
+    {
         multi_tp_tx_desc *desc = NULL;
         struct rte_mbuf *mbuf;
         int sent;
 
-        if (rte_ring_dequeue(runtime->tx_ring, (void **) &desc) < 0) {
+        if (rte_ring_dequeue(runtime->tx_ring, (void **)&desc) < 0)
+        {
             usleep(1000);
             continue;
         }
 
-        if (desc == NULL) {
+        if (desc == NULL)
+        {
             continue;
         }
 
-        if (desc->pkt_data == NULL || desc->pkt_len == 0) {
+        if (desc->pkt_data == NULL || desc->pkt_len == 0)
+        {
             my_free(desc);
             continue;
         }
 
-        if (desc->send_time_us > 0) {
+        if (desc->send_time_us > 0)
+        {
             uint64_t now_us = get_time_us();
 
-            if (desc->send_time_us > now_us) {
+            if (desc->send_time_us > now_us)
+            {
                 uint64_t delay_us = desc->send_time_us - now_us;
 
-                if (delay_us > 1000) {
-                    usleep((useconds_t) delay_us);
+                if (delay_us > 1000)
+                {
+                    usleep((useconds_t)delay_us);
                 }
             }
         }
 
         mbuf = rte_pktmbuf_alloc(l2fwd_pktmbuf_pool);
-        if (mbuf == NULL) {
+        if (mbuf == NULL)
+        {
             runtime->tx_dropped++;
             multi_tp_free_tx_desc(desc);
             continue;
@@ -486,11 +607,42 @@ static void *multi_tp_tx_main(void *opaque)
         mbuf->data_len = desc->pkt_len;
 
         sent = rte_eth_tx_burst(desc->egress_port, 0, &mbuf, 1);
-        if (unlikely(sent < 1)) {
+        if (unlikely(sent < 1))
+        {
             runtime->tx_dropped++;
+            if (!first_tx_drop_logged)
+            {
+                printf("multi-TP TX failed first send on port %u len=%u\n",
+                       desc->egress_port,
+                       desc->pkt_len);
+                first_tx_drop_logged = true;
+            }
             rte_pktmbuf_free(mbuf);
-        } else {
-            runtime->tx_sent += (uint64_t) sent;
+        }
+        else
+        {
+            uint16_t ether_type = 0;
+
+            runtime->tx_sent += (uint64_t)sent;
+            if (desc->pkt_len >= 14)
+            {
+                ether_type = (uint16_t)(((uint16_t)desc->pkt_data[12] << 8) |
+                                        (uint16_t)desc->pkt_data[13]);
+            }
+            if (!first_tx_logged)
+            {
+                printf("multi-TP TX sent first packet on port %u len=%u\n",
+                       desc->egress_port,
+                       desc->pkt_len);
+                first_tx_logged = true;
+            }
+            if (!first_ipv4_tx_logged && ether_type == 0x0800)
+            {
+                printf("multi-TP TX sent first IPv4 packet on port %u len=%u\n",
+                       desc->egress_port,
+                       desc->pkt_len);
+                first_ipv4_tx_logged = true;
+            }
         }
 
         multi_tp_free_tx_desc(desc);
@@ -510,14 +662,42 @@ static void *multi_tp_tx_main(void *opaque)
  *    这三个函数分别负责“复制数据后入队”“移交 buffer 所有权后入队”
  *    “指定发送时刻后入队”。 */
 static int multi_tp_runtime_enqueue_tx_desc(multi_tp_runtime *runtime,
-    multi_tp_tx_desc *desc)
+                                            multi_tp_tx_desc *desc)
 {
-    if (runtime == NULL || desc == NULL || runtime->tx_ring == NULL) {
+    static int first_tx_enqueue_logged = 0;
+    static int tx_enqueue_fail_logged = 0;
+    static int tx_enqueue_log_count = 0;
+
+    if (runtime == NULL || desc == NULL || runtime->tx_ring == NULL)
+    {
         return -1;
     }
 
-    if (rte_ring_enqueue(runtime->tx_ring, desc) < 0) {
+    if (tx_enqueue_log_count < 300)
+    {
+        printf("MULTI_TP_TX_ENQUEUE: port=%u len=%u send_time=%" PRIu64 "\n",
+               desc->egress_port,
+               desc->pkt_len,
+               desc->send_time_us);
+        tx_enqueue_log_count++;
+    }
+
+    if (__sync_bool_compare_and_swap(&first_tx_enqueue_logged, 0, 1))
+    {
+        printf("multi-TP TX enqueued first packet for port %u len=%u\n",
+               desc->egress_port,
+               desc->pkt_len);
+    }
+
+    if (rte_ring_enqueue(runtime->tx_ring, desc) < 0)
+    {
         runtime->tx_dropped++;
+        if (__sync_bool_compare_and_swap(&tx_enqueue_fail_logged, 0, 1))
+        {
+            printf("multi-TP TX enqueue failed for port %u len=%u\n",
+                   desc->egress_port,
+                   desc->pkt_len);
+        }
         return -1;
     }
     runtime->tx_enqueued++;
@@ -535,52 +715,69 @@ static int multi_tp_runtime_enqueue_tx_desc(multi_tp_runtime *runtime,
  *    避免启动阶段收包先于消费者就绪。 */
 static void *multi_tp_rx_dispatch_main(void *opaque)
 {
-    multi_tp_runtime *runtime = (multi_tp_runtime *) opaque;
+    multi_tp_runtime *runtime = (multi_tp_runtime *)opaque;
     struct rte_mbuf *pkts_burst[MAX_PKT_BURST];
+    bool first_rx_logged = false;
 
     /* RX 线程尽量保持“薄”：
      * 只负责收包、提取 flow 身份、选择 worker、入队。
      * 具体协议处理放到 worker 中完成。 */
-    while (!runtime->stop_requested) {
+    while (!runtime->stop_requested)
+    {
         uint16_t portid;
         bool received_any = false;
 
-        RTE_ETH_FOREACH_DEV(portid) {
+        RTE_ETH_FOREACH_DEV(portid)
+        {
             uint16_t nb_rx_pkts;
             uint16_t j;
 
-            if ((portmask & (1u << portid)) == 0) {
+            if ((portmask & (1u << portid)) == 0)
+            {
                 continue;
             }
 
             nb_rx_pkts = rte_eth_rx_burst(portid, 0, pkts_burst, MAX_PKT_BURST);
-            if (nb_rx_pkts == 0) {
+            if (nb_rx_pkts == 0)
+            {
                 continue;
             }
 
             received_any = true;
-            for (j = 0; j < nb_rx_pkts; j++) {
+            if (!first_rx_logged)
+            {
+                printf("multi-TP RX received first burst on port %u\n", portid);
+                first_rx_logged = true;
+            }
+            for (j = 0; j < nb_rx_pkts; j++)
+            {
                 struct rte_mbuf *mbuf = pkts_burst[j];
                 multi_tp_ingress_pkt *pkt;
 
-                pkt = (multi_tp_ingress_pkt *) my_malloc(sizeof(*pkt));
-                if (pkt == NULL) {
+                pkt = (multi_tp_ingress_pkt *)my_malloc(sizeof(*pkt));
+                if (pkt == NULL)
+                {
                     rte_pktmbuf_free(mbuf);
                     continue;
                 }
 
-                if (multi_tp_ingress_from_mbuf(mbuf, pkt) == 0) {
-                    if (multi_tp_dispatch_packet(runtime, mbuf, pkt) < 0) {
+                if (multi_tp_ingress_from_mbuf(mbuf, pkt) == 0)
+                {
+                    if (multi_tp_dispatch_packet(runtime, mbuf, pkt) < 0)
+                    {
                         my_free(pkt);
                     }
-                } else {
+                }
+                else
+                {
                     my_free(pkt);
                 }
                 rte_pktmbuf_free(mbuf);
             }
         }
 
-        if (!received_any) {
+        if (!received_any)
+        {
             usleep(1000);
         }
     }
@@ -593,38 +790,48 @@ int multi_tp_parse_workers_arg(const char *arg)
     const char *value = NULL;
     int workers = 0;
 
-    if (arg == NULL) {
+    if (arg == NULL)
+    {
         return 0;
     }
 
-    if (strncmp(arg, "--multi-tp-workers=", 19) == 0) {
+    if (strncmp(arg, "--multi-tp-workers=", 19) == 0)
+    {
         value = arg + 19;
-    } else if (strcmp(arg, "--multi-tp-workers") == 0) {
+    }
+    else if (strcmp(arg, "--multi-tp-workers") == 0)
+    {
         /*
          * The two-token form will be handled by the caller.
          */
         return -1;
-    } else {
+    }
+    else
+    {
         return 0;
     }
 
-    if (value == NULL || *value == '\0') {
+    if (value == NULL || *value == '\0')
+    {
         return -1;
     }
 
-    while (*value) {
-        if (!isdigit((unsigned char) *value)) {
+    while (*value)
+    {
+        if (!isdigit((unsigned char)*value))
+        {
             return -1;
         }
         workers = (workers * 10) + (*value - '0');
         value++;
     }
 
-    if (workers < 0 || workers > MULTI_TP_MAX_WORKERS) {
+    if (workers < 0 || workers > MULTI_TP_MAX_WORKERS)
+    {
         return -1;
     }
 
-    g_multi_tp_requested_workers = (unsigned) workers;
+    g_multi_tp_requested_workers = (unsigned)workers;
     return workers;
 }
 
@@ -637,7 +844,8 @@ int multi_tp_parse_workers_arg(const char *arg)
  *    parse_args() 负责解析 --multi-tp-workers=N 等命令行参数。 */
 void multi_tp_set_requested_workers(unsigned worker_count)
 {
-    if (worker_count > MULTI_TP_MAX_WORKERS) {
+    if (worker_count > MULTI_TP_MAX_WORKERS)
+    {
         worker_count = MULTI_TP_MAX_WORKERS;
     }
     g_multi_tp_requested_workers = worker_count;
@@ -654,11 +862,12 @@ unsigned multi_tp_requested_workers(void)
 }
 
 unsigned multi_tp_flow_to_worker(const multi_tp_runtime *runtime,
-    const multi_tp_flow_key *key)
+                                 const multi_tp_flow_key *key)
 {
     uint32_t hash;
 
-    if (runtime == NULL || key == NULL || runtime->worker_count == 0) {
+    if (runtime == NULL || key == NULL || runtime->worker_count == 0)
+    {
         return 0;
     }
 
@@ -683,8 +892,13 @@ int multi_tp_ingress_from_mbuf(struct rte_mbuf *mbuf, multi_tp_ingress_pkt *pkt)
     uint32_t dst_addr;
     uint16_t src_port = 0;
     uint16_t dst_port = 0;
+    static int short_pkt_logged = 0;
+    static int non_ipv4_logged = 0;
+    static int bad_ipv4_logged = 0;
+    static int first_ipv4_logged = 0;
 
-    if (mbuf == NULL || pkt == NULL) {
+    if (mbuf == NULL || pkt == NULL)
+    {
         return -1;
     }
 
@@ -692,56 +906,98 @@ int multi_tp_ingress_from_mbuf(struct rte_mbuf *mbuf, multi_tp_ingress_pkt *pkt)
      * 后续 worker 都围绕这个结构体处理。 */
     memset(pkt, 0, sizeof(*pkt));
     pkt->ingress_port = mbuf->port;
-    pkt->pkt_len = (uint16_t) RTE_MIN((uint32_t) rte_pktmbuf_pkt_len(mbuf),
-        (uint32_t) sizeof(pkt->data));
+    pkt->divert_port_number = -1;
+    pkt->pkt_len = (uint16_t)RTE_MIN((uint32_t)rte_pktmbuf_pkt_len(mbuf),
+                                     (uint32_t)sizeof(pkt->data));
     pkt->timestamp_us = get_time_us();
     pkt->rss_hash = mbuf->hash.rss;
 
     rte_memcpy(pkt->data, rte_pktmbuf_mtod(mbuf, void *), pkt->pkt_len);
 
-    if (pkt->pkt_len < sizeof(*eth_hdr)) {
+    if (pkt->pkt_len < sizeof(*eth_hdr))
+    {
+        if (__sync_bool_compare_and_swap(&short_pkt_logged, 0, 1))
+        {
+            printf("multi-TP RX dropped short L2 packet len=%u on port %u\n",
+                   pkt->pkt_len,
+                   pkt->ingress_port);
+        }
         return -1;
     }
 
-    eth_hdr = (struct rte_ether_hdr *) pkt->data;
+    eth_hdr = (struct rte_ether_hdr *)pkt->data;
+    rte_memcpy(pkt->dst_mac_addr,
+               eth_hdr->d_addr.addr_bytes,
+               sizeof(pkt->dst_mac_addr));
+    rte_memcpy(pkt->src_mac_addr,
+               eth_hdr->s_addr.addr_bytes,
+               sizeof(pkt->src_mac_addr));
     ether_type = rte_be_to_cpu_16(eth_hdr->ether_type);
-    if (ether_type != RTE_ETHER_TYPE_IPV4) {
+    pkt->ether_type = ether_type;
+    if (ether_type != RTE_ETHER_TYPE_IPV4)
+    {
+        if (__sync_bool_compare_and_swap(&non_ipv4_logged, 0, 1))
+        {
+            printf("multi-TP RX saw non-IPv4 ether_type=0x%04x on port %u\n",
+                   ether_type,
+                   pkt->ingress_port);
+        }
+        return 0;
+    }
+
+    if (pkt->pkt_len < sizeof(*eth_hdr) + sizeof(*ipv4_hdr))
+    {
+        if (__sync_bool_compare_and_swap(&bad_ipv4_logged, 0, 1))
+        {
+            printf("multi-TP RX dropped runt IPv4 frame len=%u on port %u\n",
+                   pkt->pkt_len,
+                   pkt->ingress_port);
+        }
         return -1;
     }
 
-    if (pkt->pkt_len < sizeof(*eth_hdr) + sizeof(*ipv4_hdr)) {
+    ipv4_hdr = (struct rte_ipv4_hdr *)(pkt->data + sizeof(*eth_hdr));
+    if ((ipv4_hdr->version_ihl >> 4) != 4)
+    {
+        if (__sync_bool_compare_and_swap(&bad_ipv4_logged, 0, 1))
+        {
+            printf("multi-TP RX dropped invalid IPv4 version=0x%x on port %u\n",
+                   (unsigned)(ipv4_hdr->version_ihl >> 4),
+                   pkt->ingress_port);
+        }
         return -1;
     }
 
-    ipv4_hdr = (struct rte_ipv4_hdr *) (pkt->data + sizeof(*eth_hdr));
-    if ((ipv4_hdr->version_ihl >> 4) != 4) {
-        return -1;
-    }
-
-    l4_hdr = ((uint8_t *) ipv4_hdr) + ((ipv4_hdr->version_ihl & 0x0f) * 4);
-    if (l4_hdr > (pkt->data + pkt->pkt_len)) {
+    l4_hdr = ((uint8_t *)ipv4_hdr) + ((ipv4_hdr->version_ihl & 0x0f) * 4);
+    if (l4_hdr > (pkt->data + pkt->pkt_len))
+    {
         return -1;
     }
 
     src_addr = rte_be_to_cpu_32(ipv4_hdr->src_addr);
     dst_addr = rte_be_to_cpu_32(ipv4_hdr->dst_addr);
 
-    if (ipv4_hdr->next_proto_id == IPPROTO_TCP) {
+    if (ipv4_hdr->next_proto_id == IPPROTO_TCP)
+    {
         struct rte_tcp_hdr *tcp_hdr;
 
-        if ((size_t) (pkt->data + pkt->pkt_len - l4_hdr) < sizeof(*tcp_hdr)) {
+        if ((size_t)(pkt->data + pkt->pkt_len - l4_hdr) < sizeof(*tcp_hdr))
+        {
             return -1;
         }
-        tcp_hdr = (struct rte_tcp_hdr *) l4_hdr;
+        tcp_hdr = (struct rte_tcp_hdr *)l4_hdr;
         src_port = rte_be_to_cpu_16(tcp_hdr->src_port);
         dst_port = rte_be_to_cpu_16(tcp_hdr->dst_port);
-    } else if (ipv4_hdr->next_proto_id == IPPROTO_UDP) {
+    }
+    else if (ipv4_hdr->next_proto_id == IPPROTO_UDP)
+    {
         struct rte_udp_hdr *udp_hdr;
 
-        if ((size_t) (pkt->data + pkt->pkt_len - l4_hdr) < sizeof(*udp_hdr)) {
+        if ((size_t)(pkt->data + pkt->pkt_len - l4_hdr) < sizeof(*udp_hdr))
+        {
             return -1;
         }
-        udp_hdr = (struct rte_udp_hdr *) l4_hdr;
+        udp_hdr = (struct rte_udp_hdr *)l4_hdr;
         src_port = rte_be_to_cpu_16(udp_hdr->src_port);
         dst_port = rte_be_to_cpu_16(udp_hdr->dst_port);
     }
@@ -749,12 +1005,19 @@ int multi_tp_ingress_from_mbuf(struct rte_mbuf *mbuf, multi_tp_ingress_pkt *pkt)
     /* 这里把双向 flow 归一化为同一个 key，
      * 这样连接正反两个方向通常都会落到同一个 worker。 */
     pkt->is_ipv4 = true;
+    if (__sync_bool_compare_and_swap(&first_ipv4_logged, 0, 1))
+    {
+        printf("multi-TP RX parsed first IPv4 packet proto=%u sport=%u dport=%u\n",
+               (unsigned)ipv4_hdr->next_proto_id,
+               src_port,
+               dst_port);
+    }
     multi_tp_normalize_key(&pkt->flow,
-        src_addr,
-        dst_addr,
-        src_port,
-        dst_port,
-        ipv4_hdr->next_proto_id);
+                           src_addr,
+                           dst_addr,
+                           src_port,
+                           dst_port,
+                           ipv4_hdr->next_proto_id);
     return 0;
 }
 
@@ -766,23 +1029,37 @@ int multi_tp_ingress_from_mbuf(struct rte_mbuf *mbuf, multi_tp_ingress_pkt *pkt)
  * 3. 调用者功能：
  *    multi_tp_rx_dispatch_main() 在完成 mbuf 解析后，把包真正投递给 worker。 */
 int multi_tp_dispatch_packet(multi_tp_runtime *runtime,
-    const struct rte_mbuf *mbuf,
-    multi_tp_ingress_pkt *pkt)
+                             const struct rte_mbuf *mbuf,
+                             multi_tp_ingress_pkt *pkt)
 {
     unsigned worker_id;
     int rc;
+    static int first_dispatch_logged = 0;
+    static int dispatch_fail_logged = 0;
 
-    (void) mbuf;
+    (void)mbuf;
 
-    if (runtime == NULL || pkt == NULL || runtime->worker_count == 0) {
+    if (runtime == NULL || pkt == NULL || runtime->worker_count == 0)
+    {
         return -1;
     }
 
     /* 按 flow 一致性哈希选择目标 worker。 */
     worker_id = multi_tp_flow_to_worker(runtime, &pkt->flow);
+    if (__sync_bool_compare_and_swap(&first_dispatch_logged, 0, 1))
+    {
+        printf("multi-TP dispatch mapped first packet to worker %u\n",
+               worker_id);
+    }
     rc = rte_ring_enqueue(runtime->workers[worker_id].rx_ring, pkt);
-    if (rc < 0) {
+    if (rc < 0)
+    {
         runtime->workers[worker_id].dropped_packets++;
+        if (__sync_bool_compare_and_swap(&dispatch_fail_logged, 0, 1))
+        {
+            printf("multi-TP dispatch failed enqueue to worker %u\n",
+                   worker_id);
+        }
         return -1;
     }
     return 0;
@@ -801,7 +1078,8 @@ int multi_tp_runtime_init(multi_tp_runtime *runtime, unsigned worker_count)
     unsigned i;
 
     if (runtime == NULL || worker_count == 0 ||
-        worker_count > MULTI_TP_MAX_WORKERS) {
+        worker_count > MULTI_TP_MAX_WORKERS)
+    {
         return -1;
     }
 
@@ -824,14 +1102,16 @@ int multi_tp_runtime_init(multi_tp_runtime *runtime, unsigned worker_count)
      * 所有 worker 都往这里提交发送描述符，由专门的 TX 线程统一出队发包。 */
     /* 创建全局共享 tx_ring：所有 worker 的发包请求都先汇聚到这里。 */
     runtime->tx_ring = rte_ring_create(ring_name,
-        MULTI_TP_RING_SIZE,
-        rte_socket_id(),
-        0);
-    if (runtime->tx_ring == NULL) {
+                                       MULTI_TP_RING_SIZE,
+                                       rte_socket_id(),
+                                       0);
+    if (runtime->tx_ring == NULL)
+    {
         return -1;
     }
 
-    for (i = 0; i < worker_count; i++) {
+    for (i = 0; i < worker_count; i++)
+    {
         multi_tp_worker_ctx *worker = &runtime->workers[i];
 
         /* 初始化每个 worker 的基础元数据。
@@ -847,10 +1127,11 @@ int multi_tp_runtime_init(multi_tp_runtime *runtime, unsigned worker_count)
         /* rx_ring：RX 分发线程按 flow 选择 worker 后，把 ingress 包投递到这里。 */
         /* RX 分发线程按 flow 选中该 worker 后，把 ingress 包投递到它的 rx_ring。 */
         worker->rx_ring = rte_ring_create(ring_name,
-            MULTI_TP_RING_SIZE,
-            rte_socket_id(),
-            0);
-        if (worker->rx_ring == NULL) {
+                                          MULTI_TP_RING_SIZE,
+                                          rte_socket_id(),
+                                          0);
+        if (worker->rx_ring == NULL)
+        {
             /* 失败时走统一 destroy，回收前面已经建好的 ring。 */
             multi_tp_runtime_destroy(runtime);
             return -1;
@@ -861,10 +1142,11 @@ int multi_tp_runtime_init(multi_tp_runtime *runtime, unsigned worker_count)
         /* ctrl_ring：runtime 用它给 worker 发初始化、重载配置、停止等控制消息。 */
         /* ctrl_ring 专门走 INIT/RELOAD/STOP 这类控制消息，不承载业务包。 */
         worker->ctrl_ring = rte_ring_create(ring_name,
-            MULTI_TP_RING_SIZE,
-            rte_socket_id(),
-            0);
-        if (worker->ctrl_ring == NULL) {
+                                            MULTI_TP_RING_SIZE,
+                                            rte_socket_id(),
+                                            0);
+        if (worker->ctrl_ring == NULL)
+        {
             /* 同样回到统一清理路径，避免半初始化泄漏。 */
             multi_tp_runtime_destroy(runtime);
             return -1;
@@ -886,7 +1168,8 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
 {
     unsigned i;
 
-    if (runtime == NULL || runtime->worker_count == 0) {
+    if (runtime == NULL || runtime->worker_count == 0)
+    {
         return -1;
     }
 
@@ -900,37 +1183,45 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
      * 再为每个 worker 克隆出私有 runtime；
      * 这样真正收包前，每个 worker 都已经有自己的协议上下文。 */
     /* 先准备 legacy bridge 模板，worker 的私有 runtime/context 都从这里派生。 */
-    if (multi_tp_legacy_bridge_init() != 0) {
+    if (multi_tp_legacy_bridge_init() != 0)
+    {
         g_multi_tp_active_runtime = NULL;
         return -1;
     }
-    for (i = 0; i < runtime->worker_count; i++) {
+    printf("multi-TP: legacy bridge template initialized,907\n");
+    for (i = 0; i < runtime->worker_count; i++)
+    {
         /* 这里为每个 worker 预先克隆一份私有 scps_runtime_context。
          * 后面包真正到来时，tp_Handler()/udp_Handler() 就会绑定到这份 context 上运行。 */
-        if (multi_tp_legacy_bridge_prepare_worker(&runtime->workers[i]) != 0) {
+        if (multi_tp_legacy_bridge_prepare_worker(&runtime->workers[i]) != 0)
+        {
             g_multi_tp_active_runtime = NULL;
             return -1;
         }
     }
-
+    printf("multi-TP: all legacy workers initialized,916\n");
     /* 启动顺序刻意安排为：
      * TX -> worker -> RX
      * 这样 RX 真正放流量进来时，消费者和发包路径都已经准备好了。 */
     /* 启动顺序是 TX -> worker -> RX，确保收包前发送和消费路径都已经就绪。 */
-    if (pthread_create(&runtime->tx_thread, NULL, multi_tp_tx_main, runtime) != 0) {
+    if (pthread_create(&runtime->tx_thread, NULL, multi_tp_tx_main, runtime) != 0)
+    {
         g_multi_tp_active_runtime = NULL;
         return -1;
     }
     runtime->tx_thread_started = true;
+    printf("multi-TP: TX thread  has started,926\n");
 
-    for (i = 0; i < runtime->worker_count; i++) {
+    for (i = 0; i < runtime->worker_count; i++)
+    {
         /* 启动 worker 线程。它们起来后会先看 ctrl_ring，
          * 收到 INIT_CONTEXT 后才正式进入稳定工作状态。 */
         /* worker 线程先起来，但要收到 INIT_CONTEXT 后才算正式进入可工作状态。 */
         if (pthread_create(&runtime->workers[i].thread,
-                NULL,
-                multi_tp_worker_main,
-                &runtime->workers[i]) != 0) {
+                           NULL,
+                           multi_tp_worker_main,
+                           &runtime->workers[i]) != 0)
+        {
             /* 启动中途失败时只拉起停止标记，已启动线程后续由 destroy/join 收尾。 */
             runtime->stop_requested = 1;
             g_multi_tp_active_runtime = NULL;
@@ -938,25 +1229,29 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
         }
         runtime->workers[i].thread_started = true;
     }
+    printf("multi-TP: all worker threads have started,943\n");
 
     /* RX 最后启动。此时 worker 和 TX 都已经准备好，避免包先到而消费者未就绪。 */
     /* RX 最后启动，避免包先到而 worker/TX 还没准备好。 */
-    if (pthread_create(&runtime->rx_thread, NULL, multi_tp_rx_dispatch_main, runtime) != 0) {
+    if (pthread_create(&runtime->rx_thread, NULL, multi_tp_rx_dispatch_main, runtime) != 0)
+    {
         runtime->stop_requested = 1;
         g_multi_tp_active_runtime = NULL;
         return -1;
     }
     runtime->rx_thread_started = true;
+    printf("multi-TP: RX thread has started,953\n");
 
     /* 所有线程就绪后，再广播 INIT_CONTEXT，
      * 正式把 worker 标记为“可工作”状态。 */
     /* 等线程都已经在位后，再广播 INIT_CONTEXT，统一切到“可处理业务”状态。 */
-    if (multi_tp_broadcast_ctrl(runtime, MULTI_TP_CTRL_INIT_CONTEXT) != 0) {
+    if (multi_tp_broadcast_ctrl(runtime, MULTI_TP_CTRL_INIT_CONTEXT) != 0)
+    {
         runtime->stop_requested = 1;
         g_multi_tp_active_runtime = NULL;
         return -1;
     }
-
+    printf("multi-TP: all threads initialized,963\n");
     return 0;
 }
 
@@ -969,7 +1264,8 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
  *    multi_tp_signal_handler() 响应 SIGINT/SIGTERM，把进程从运行态推进到停止态。 */
 void multi_tp_runtime_stop(multi_tp_runtime *runtime)
 {
-    if (runtime == NULL) {
+    if (runtime == NULL)
+    {
         return;
     }
     multi_tp_broadcast_ctrl(runtime, MULTI_TP_CTRL_STOP);
@@ -988,7 +1284,8 @@ void multi_tp_runtime_destroy(multi_tp_runtime *runtime)
 {
     unsigned i;
 
-    if (runtime == NULL) {
+    if (runtime == NULL)
+    {
         return;
     }
 
@@ -997,43 +1294,52 @@ void multi_tp_runtime_destroy(multi_tp_runtime *runtime)
     /* runtime 要销毁时，先撤销 active runtime 身份，
      * 防止旧发送路径继续误以为当前仍处于 multi-TP 模式。 */
     /* 先撤销 active runtime 身份，防止旧发送路径继续往这里投递 tx_desc。 */
-    if (g_multi_tp_active_runtime == runtime) {
+    if (g_multi_tp_active_runtime == runtime)
+    {
         g_multi_tp_active_runtime = NULL;
     }
 
     /* 先等待线程退出，再回收资源，避免线程仍在访问将被释放的 ring/context。 */
     /* 必须先等线程退出，再释放 ring/context，避免线程访问悬空资源。 */
-    if (runtime->rx_thread_started) {
+    if (runtime->rx_thread_started)
+    {
         pthread_join(runtime->rx_thread, NULL);
         runtime->rx_thread_started = false;
     }
-    if (runtime->tx_thread_started) {
+    if (runtime->tx_thread_started)
+    {
         pthread_join(runtime->tx_thread, NULL);
         runtime->tx_thread_started = false;
     }
-    for (i = 0; i < runtime->worker_count; i++) {
-        if (runtime->workers[i].thread_started) {
+    for (i = 0; i < runtime->worker_count; i++)
+    {
+        if (runtime->workers[i].thread_started)
+        {
             pthread_join(runtime->workers[i].thread, NULL);
             runtime->workers[i].thread_started = false;
         }
     }
 
-    for (i = 0; i < MULTI_TP_MAX_WORKERS; i++) {
+    for (i = 0; i < MULTI_TP_MAX_WORKERS; i++)
+    {
         /* 先清空 ring 中残留对象，再释放该 worker 的私有 legacy runtime。 */
         /* 清空残留包和控制消息，再释放该 worker 的私有 runtime 与 ring。 */
         multi_tp_drain_worker_rings(&runtime->workers[i]);
         multi_tp_legacy_bridge_release_worker(&runtime->workers[i]);
-        if (runtime->workers[i].rx_ring != NULL) {
+        if (runtime->workers[i].rx_ring != NULL)
+        {
             rte_ring_free(runtime->workers[i].rx_ring);
             runtime->workers[i].rx_ring = NULL;
         }
-        if (runtime->workers[i].ctrl_ring != NULL) {
+        if (runtime->workers[i].ctrl_ring != NULL)
+        {
             rte_ring_free(runtime->workers[i].ctrl_ring);
             runtime->workers[i].ctrl_ring = NULL;
         }
     }
 
-    if (runtime->tx_ring != NULL) {
+    if (runtime->tx_ring != NULL)
+    {
         /* 回收尚未发出的 tx_desc，然后释放共享 tx_ring。 */
         /* 共享 tx_ring 里可能还有未发送描述符，先 drain 再 free。 */
         multi_tp_drain_tx_ring(runtime);
@@ -1058,7 +1364,7 @@ bool multi_tp_runtime_tx_path_active(void)
 {
     /* 这是旧发送路径判断“当前是否启用 multi-TP runtime”的总开关。 */
     return g_multi_tp_active_runtime != NULL &&
-        g_multi_tp_active_runtime->tx_ring != NULL;
+           g_multi_tp_active_runtime->tx_ring != NULL;
 }
 
 /* 发送阶段：复制数据后入 tx_ring
@@ -1069,23 +1375,26 @@ bool multi_tp_runtime_tx_path_active(void)
  * 3. 调用者功能：
  *    ll_tap_qk_send() 是 legacy 快速发送路径，在 multi-TP 模式下改为异步入队。 */
 int multi_tp_runtime_enqueue_tx_copy(uint16_t egress_port,
-    const void *pkt_data,
-    uint16_t pkt_len)
+                                     const void *pkt_data,
+                                     uint16_t pkt_len)
 {
     multi_tp_tx_desc *desc;
 
-    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active()) {
+    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active())
+    {
         return -1;
     }
 
-    desc = (multi_tp_tx_desc *) my_malloc(sizeof(*desc));
-    if (desc == NULL) {
+    desc = (multi_tp_tx_desc *)my_malloc(sizeof(*desc));
+    if (desc == NULL)
+    {
         return -1;
     }
 
     memset(desc, 0, sizeof(*desc));
-    desc->pkt_data = (uint8_t *) my_malloc(pkt_len);
-    if (desc->pkt_data == NULL) {
+    desc->pkt_data = (uint8_t *)my_malloc(pkt_len);
+    if (desc->pkt_data == NULL)
+    {
         my_free(desc);
         return -1;
     }
@@ -1094,7 +1403,8 @@ int multi_tp_runtime_enqueue_tx_copy(uint16_t egress_port,
     desc->egress_port = egress_port;
     desc->pkt_len = pkt_len;
     desc->send_time_us = get_time_us();
-    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0) {
+    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0)
+    {
         my_free(desc->pkt_data);
         my_free(desc);
         return -1;
@@ -1111,17 +1421,19 @@ int multi_tp_runtime_enqueue_tx_copy(uint16_t egress_port,
  * 3. 调用者功能：
  *    这些分支在线性化报文后，希望直接把 buffer 移交给 TX 线程消费。 */
 int multi_tp_runtime_enqueue_tx_owned(uint16_t egress_port,
-    uint8_t *pkt_data,
-    uint16_t pkt_len)
+                                      uint8_t *pkt_data,
+                                      uint16_t pkt_len)
 {
     multi_tp_tx_desc *desc;
 
-    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active()) {
+    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active())
+    {
         return -1;
     }
 
-    desc = (multi_tp_tx_desc *) my_malloc(sizeof(*desc));
-    if (desc == NULL) {
+    desc = (multi_tp_tx_desc *)my_malloc(sizeof(*desc));
+    if (desc == NULL)
+    {
         return -1;
     }
 
@@ -1130,7 +1442,8 @@ int multi_tp_runtime_enqueue_tx_owned(uint16_t egress_port,
     desc->pkt_len = pkt_len;
     desc->send_time_us = get_time_us();
     desc->pkt_data = pkt_data;
-    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0) {
+    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0)
+    {
         my_free(desc);
         return -1;
     }
@@ -1146,18 +1459,20 @@ int multi_tp_runtime_enqueue_tx_owned(uint16_t egress_port,
  * 3. 调用者功能：
  *    该发送分支根据 next_send_time 控制报文节奏或整形发送时机。 */
 int multi_tp_runtime_enqueue_tx_owned_at(uint16_t egress_port,
-    uint8_t *pkt_data,
-    uint16_t pkt_len,
-    uint64_t send_time_us)
+                                         uint8_t *pkt_data,
+                                         uint16_t pkt_len,
+                                         uint64_t send_time_us)
 {
     multi_tp_tx_desc *desc;
 
-    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active()) {
+    if (pkt_data == NULL || pkt_len == 0 || !multi_tp_runtime_tx_path_active())
+    {
         return -1;
     }
 
-    desc = (multi_tp_tx_desc *) my_malloc(sizeof(*desc));
-    if (desc == NULL) {
+    desc = (multi_tp_tx_desc *)my_malloc(sizeof(*desc));
+    if (desc == NULL)
+    {
         return -1;
     }
 
@@ -1166,7 +1481,8 @@ int multi_tp_runtime_enqueue_tx_owned_at(uint16_t egress_port,
     desc->pkt_len = pkt_len;
     desc->send_time_us = send_time_us;
     desc->pkt_data = pkt_data;
-    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0) {
+    if (multi_tp_runtime_enqueue_tx_desc(g_multi_tp_active_runtime, desc) != 0)
+    {
         my_free(desc);
         return -1;
     }

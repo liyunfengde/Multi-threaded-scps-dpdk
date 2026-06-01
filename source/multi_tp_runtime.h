@@ -24,10 +24,14 @@ typedef struct multi_tp_flow_key {
 typedef struct multi_tp_ingress_pkt {
     uint16_t ingress_port;
     uint16_t pkt_len;
+    uint16_t ether_type;
+    int32_t divert_port_number;
     uint64_t timestamp_us;
     uint32_t rss_hash;
     bool is_ipv4;
     multi_tp_flow_key flow;
+    unsigned char src_mac_addr[6];
+    unsigned char dst_mac_addr[6];
     uint8_t data[MULTI_TP_PKT_DATA_LEN];
 } multi_tp_ingress_pkt;
 

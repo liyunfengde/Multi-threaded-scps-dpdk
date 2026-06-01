@@ -1516,9 +1516,27 @@ tp_xmit_timer (tp_Socket * s, uint32_t rttrto, uint32_t rttvegas)
       ((!(s->funct_flags & FUNCT_HIGH_SEQ)) ||
       ((s->funct_flags & FUNCT_HIGH_SEQ) && SEQ_GEQ (s->rtseq, s->high_seq)) )) {
 
-      gettimeofday (&(ts_array[ts_index].t), NULL);
-      ts_array[ts_index].rtt = rttrto;
-      ts_index = (ts_index + 1) % TS_ARRAY_LEN;
+      {
+        struct _times *local_ts_array = ts_array;
+        int local_ts_len = TS_ARRAY_LEN;
+        int local_ts_index = ts_index;
+
+        if (local_ts_len > SCPS_TS_ARRAY_LEN_DEFAULT)
+          local_ts_len = SCPS_TS_ARRAY_LEN_DEFAULT;
+
+        if ((local_ts_array != NULL) && (local_ts_len > 0))
+          {
+            if ((local_ts_index < 0) || (local_ts_index >= local_ts_len))
+              local_ts_index = 0;
+
+            gettimeofday (&(local_ts_array[local_ts_index].t), NULL);
+            local_ts_array[local_ts_index].rtt = rttrto;
+            if (local_ts_len > 1)
+              ts_index = (local_ts_index + 1) % local_ts_len;
+            else
+              ts_index = 0;
+          }
+      }
 
         /*  If you have to RTO a packet at least 4 times, then the rtt is
          *  probably bogus, so you should obtain a new sample.  While we

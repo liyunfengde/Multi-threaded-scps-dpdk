@@ -44,4 +44,3 @@ endif
 ##FRC:
 
 include $(RTE_SDK)/mk/rte.extsubdir.mk
-

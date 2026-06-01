@@ -282,7 +282,13 @@ scps_Init ()
 #endif /* SOLARIS */
 
 
-  memset (ts_array, 0, sizeof (ts_array));
+  {
+    int local_ts_len = TS_ARRAY_LEN;
+    if (local_ts_len > SCPS_TS_ARRAY_LEN_DEFAULT)
+      local_ts_len = SCPS_TS_ARRAY_LEN_DEFAULT;
+    if (local_ts_len > 0)
+      memset (ts_array, 0, sizeof (ts_array[0]) * local_ts_len);
+  }
 
   tp_allsocs = NIL;
   udp_allsocs = NIL;

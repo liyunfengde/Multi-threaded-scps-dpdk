@@ -84,7 +84,7 @@ tp_CompressedHandler (scps_np_rqts * rqts, int len, tp_Header * tp)
         ph.nl_head.ipv4.dst = htonl (rqts->ipv4_dst_addr);
         ph.nl_head.ipv4.mbz = 0;
                 /* pseudo header checksum still assumes TP */
-        ph.nl_head.ipv4.protocol = SCPSTP;
+        ph.nl_head.ipv4.protocol = rqts->tpid;
         ph.nl_head.ipv4.length = htons (len);
         ph.nl_head.ipv4.checksum = checksum ((word *) tp, ntohs (ph.nl_head.ipv4.length));
          cks = checksum ((word *) & ph.nl_head.ipv4, 14);
@@ -165,6 +165,24 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 	int local_cnt = 0;      //mpls
 	int ii = 0;		  //mpls
+	static int tp_handler_log_count = 0;
+
+	if (tp_handler_log_count < 200)
+	{
+		printf("TP_HANDLER_IN: src=0x%x:%u dst=0x%x:%u flags=0x%x rqts_div=%d recv_tap=%d peer_tap=%d gw_aif=%d gw_bif=%d len=%d\n",
+		       rqts != NULL ? rqts->ipv4_src_addr : 0,
+		       tp != NULL ? ntohs(tp->srcPort) : 0,
+		       rqts != NULL ? rqts->ipv4_dst_addr : 0,
+		       tp != NULL ? ntohs(tp->dstPort) : 0,
+		       tp != NULL ? tp->flags : 0,
+		       rqts != NULL ? rqts->divert_port_number : -1,
+		       rqts != NULL ? rqts->recv_tap_if : -1,
+		       rqts != NULL ? rqts->peer_tap_if : -1,
+		       gw_ifs.aif_divport,
+		       gw_ifs.bif_divport,
+		       len);
+		tp_handler_log_count++;
+	}
 
 	if (rqts->nl_protocol == NL_PROTOCOL_NP) 
 	{
@@ -173,7 +191,7 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
         ph.nl_head.ipv4.mbz = 0;
                 
 		/* pseudo header checksum still assumes TP */
-        ph.nl_head.ipv4.protocol = SCPSTP;
+        ph.nl_head.ipv4.protocol = rqts->tpid;
         ph.nl_head.ipv4.length = htons (len);
         ph.nl_head.ipv4.checksum = checksum ((word *) tp, ntohs (ph.nl_head.ipv4.length));
 		if (checksum ((word *) & ph, 14) != 0xffff)
@@ -205,7 +223,7 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
         ph.nl_head.ipv4.mbz = 0;
                 
 		/* pseudo header checksum still assumes TP */
-        ph.nl_head.ipv4.protocol = SCPSTP;
+        ph.nl_head.ipv4.protocol = rqts->tpid;
         ph.nl_head.ipv4.length = htons (len);
         ph.nl_head.ipv4.checksum = checksum ((word *) tp, ntohs (ph.nl_head.ipv4.length));
 
@@ -230,6 +248,7 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 		if (checksum ((word *) & ph, 14) != 0xffff)
 		{
+			uint16_t bad_cksum = checksum ((word *) & ph, 14);
 			for (s = tp_allsocs; s; s = s->next)
 				if (s->hisport != 0 && tp->dstPort == s->myport && tp->srcPort == s->hisport && htonl (rqts->ipv4_src_addr) == s->his_ipv4_addr)
 				{
@@ -249,6 +268,18 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 					(unsigned int) (htonl (tp->seqnum)) - ((s) ? s->initial_seqnum : 0),
 					len,
 					(unsigned int) rqts->ipv4_src_addr, (unsigned int) rqts->ipv4_dst_addr);
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_HANDLER_DROP: reason=bad_ipv4_checksum calc=0x%x rqts_tpid=%d src=0x%x:%u dst=0x%x:%u len=%d\n",
+				       bad_cksum,
+				       rqts->tpid,
+				       rqts->ipv4_src_addr,
+				       ntohs(tp->srcPort),
+				       rqts->ipv4_dst_addr,
+				       ntohs(tp->dstPort),
+				       len);
+				tp_handler_log_count++;
+			}
       
 			return;
 		}
@@ -267,7 +298,7 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
         ph.nl_head.ipv6.mbz3 = 0;
                 
 		/* pseudo header checksum still assumes TP */
-        ph.nl_head.ipv6.protocol = SCPSTP;
+        ph.nl_head.ipv6.protocol = rqts->tpid;
         ph.nl_head.ipv6.length = htonl (((longword) len));
         ph.nl_head.ipv6.checksum = checksum ((word *) tp, len);
   
@@ -430,6 +461,21 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 		if (tp->flags & tp_FlagRST)
 		{
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_HANDLER_DROP: reason=unknown_rst rqts_div=%d recv_tap=%d peer_tap=%d\n",
+				       rqts->divert_port_number,
+				       rqts->recv_tap_if,
+				       rqts->peer_tap_if);
+				tp_handler_log_count++;
+			}
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_CALL: other_proto_Handler reason=unknown_rst tpid=%d rqts_div=%d\n",
+				       rqts->tpid,
+				       rqts->divert_port_number);
+				tp_handler_log_count++;
+			}
 			other_proto_Handler(rqts->interface, &in_data, MAX_MTU/*Be not used in the func*/, NULL/*Be not used in the func*/, rqts, SCPSTP);
 			*already_freed = 1;
 			return;
@@ -437,6 +483,13 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 		if ( (!(tp->flags & tp_FlagSYN)) || (tp->flags & tp_FlagACK) )
 		{
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_HANDLER_MARK_RESET: reason=unknown_non_syn_or_ack flags=0x%x rqts_div=%d\n",
+				       tp->flags,
+				       rqts->divert_port_number);
+				tp_handler_log_count++;
+			}
 			reset_now = 1;
 		}
 #if 0
@@ -520,6 +573,26 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 #endif
 			)
         	{
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_HANDLER_DROP: reason=resource_or_reset clust=%ld max=%ld reset_now=%d sockets=%d max_sockets=%d rqts_div=%d recv_tap=%d peer_tap=%d\n",
+				       (long)sys_memory.clust_in_use,
+				       (long)sys_memory.fclist.max_elements,
+				       reset_now,
+				       scheduler.num_of_socket,
+				       MAX_SCPS_SOCKET,
+				       rqts->divert_port_number,
+				       rqts->recv_tap_if,
+				       rqts->peer_tap_if);
+				tp_handler_log_count++;
+			}
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_CALL: other_proto_Handler reason=resource_or_reset tpid=%d rqts_div=%d\n",
+				       rqts->tpid,
+				       rqts->divert_port_number);
+				tp_handler_log_count++;
+			}
 			other_proto_Handler(rqts->interface, &in_data, MAX_MTU/*Be not used in the func*/, NULL/*Be not used in the func*/, rqts, SCPSTP);
 			*already_freed = 1;
 			//printf("tp_handler: num_of_socket=%d!!!\n", scheduler.num_of_socket );
@@ -584,6 +657,14 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 		dst.sin_addr.s_addr = htonl (rqts->ipv4_dst_addr);
 		dst.sin_port = tp->dstPort;
 
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL: scps_socket passive af=AF_INET dst=0x%x:%u sockets=%d\n",
+			       rqts->ipv4_dst_addr,
+			       ntohs(tp->dstPort),
+			       scheduler.num_of_socket);
+			tp_handler_log_count++;
+		}
 		if ((s1 = scps_socket (AF_INET, SOCK_STREAM, 0)) == -1)
 		{
 			syslog (LOG_ERR, "Gateway: not allowing any more connection ss1\n");
@@ -606,10 +687,23 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 			return;
 		}
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL_DONE: scps_socket passive sock=%d\n", s1);
+			tp_handler_log_count++;
+		}
 
 		s = (tp_Socket *) scheduler.sockets[s1].ptr;
 		s->ph.nl_head.ipv4.src = htonl (rqts->ipv4_dst_addr);
 
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL: scps_bind passive sock=%d addr=0x%x:%u\n",
+			       s1,
+			       rqts->ipv4_dst_addr,
+			       ntohs(tp->dstPort));
+			tp_handler_log_count++;
+		}
 		if ((rc = scps_bind (s1, (struct sockaddr *) &dst, sizeof (dst))) == -1)
 		{
 			syslog (LOG_ERR, "Gateway: not allowing any more connection sb1\n");
@@ -632,6 +726,11 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 			generate_bak_log();
 
 			return;
+		}
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL_DONE: scps_bind passive sock=%d rc=%d\n", s1, rc);
+			tp_handler_log_count++;
 		}
 #else /* IPV6 */
         if (rqts->nl_protocol == NL_PROTOCOL_IPV4) 
@@ -718,7 +817,27 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 #endif /* GATEWAY */
 
 		tp_mss (s, 0);		/* provisional mss setup */
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL: gateway_set_options passive sock=%d divert=%d other=0\n",
+			       s->sockid,
+			       rqts->divert_port_number);
+			tp_handler_log_count++;
+		}
 		gateway_set_options (s->sockid, rqts->divert_port_number, 0);
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_SOCKET_PASSIVE: sock=%d divert=%d recv_tap=%d np_recv=%d iface=%p route=%p rqts_recv=%d rqts_peer=%d\n",
+			       s->sockid,
+			       s->divert_port,
+			       s->recv_tap_if,
+			       s->np_rqts.recv_tap_if,
+			       (void *)s->np_rqts.interface,
+			       (void *)s->rt_route,
+			       rqts->recv_tap_if,
+			       rqts->peer_tap_if);
+			tp_handler_log_count++;
+		}
 		s->state_prev = tp_StateCLOSED;	/* Might have been tp_StateNASCENT */
 		s->state = tp_StateLISTEN;
 
@@ -781,6 +900,14 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 #endif /* CHANGE_SRC_PORT */
 
 			src.sin_port = initial_port;
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_CALL: scps_socket active af=AF_INET src=0x%x:%u sockets=%d\n",
+				       rqts->ipv4_src_addr,
+				       ntohs(src.sin_port),
+				       scheduler.num_of_socket);
+				tp_handler_log_count++;
+			}
 			if ((s2 = scps_socket (AF_INET, SOCK_STREAM, 0)) == -1)
 			{
 				syslog (LOG_ERR, "Gateway: not allowing any more connection ss2\n");
@@ -804,9 +931,22 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 			}
 			else
 			{
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL_DONE: scps_socket active sock=%d\n", s2);
+					tp_handler_log_count++;
+				}
 				active_s = (tp_Socket *) scheduler.sockets[s2].ptr;
 				active_s->ph.nl_head.ipv4.src = htonl (rqts->ipv4_src_addr);
 
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL: scps_bind active sock=%d addr=0x%x:%u\n",
+					       s2,
+					       rqts->ipv4_src_addr,
+					       ntohs(src.sin_port));
+					tp_handler_log_count++;
+				}
 				if ((rc = scps_bind (s2, (struct sockaddr *) &src, sizeof(src))) == -1)
 				{
 					syslog (LOG_ERR, "Gateway: not allowing any more connection sb2\n");
@@ -829,8 +969,20 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 					generate_bak_log();
 				}
+				else if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL_DONE: scps_bind active sock=%d rc=%d\n", s2, rc);
+					tp_handler_log_count++;
+				}
 
 				active_s->np_rqts.ipv4_src_addr = htonl (rqts->ipv4_src_addr);
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL: gateway_set_options active sock=%d divert=%d other=1\n",
+					       active_s->sockid,
+					       rqts->divert_port_number);
+					tp_handler_log_count++;
+				}
 				gateway_set_options (active_s->sockid, rqts->divert_port_number, 1);
 
 #ifdef GATEWAY_DUAL_INTERFACE 
@@ -854,6 +1006,19 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 				active_s->recv_tap_if = rqts->peer_tap_if;
 #endif /* TAP_INTERFACE */
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_SOCKET_ACTIVE: sock=%d divert=%d recv_tap=%d np_recv=%d iface=%p route=%p rqts_recv=%d rqts_peer=%d\n",
+					       active_s->sockid,
+					       active_s->divert_port,
+					       active_s->recv_tap_if,
+					       active_s->np_rqts.recv_tap_if,
+					       (void *)active_s->np_rqts.interface,
+					       (void *)active_s->rt_route,
+					       rqts->recv_tap_if,
+					       rqts->peer_tap_if);
+					tp_handler_log_count++;
+				}
 
 #ifdef GATEWAY
 				s->DSCP = rqts->DSCP; 
@@ -863,7 +1028,23 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 
 				mytime.tv_sec = 60;
 				mytime.tv_usec = 0;
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL: set_timer active_keep sock=%d timer=%p set=%d queue=%p\n",
+					       active_s->sockid,
+					       (void *)active_s->otimers[Keep],
+					       active_s->otimers[Keep] ? active_s->otimers[Keep]->set : -1,
+					       active_s->otimers[Keep] ? (void *)active_s->otimers[Keep]->queue : NULL);
+					tp_handler_log_count++;
+				}
 				set_timer(&mytime, active_s->otimers[Keep], 1);
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL_DONE: set_timer active_keep sock=%d timer=%p\n",
+					       active_s->sockid,
+					       (void *)active_s->otimers[Keep]);
+					tp_handler_log_count++;
+				}
 			}
 		}
 #else /* IPV6 */
@@ -1054,11 +1235,27 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 		/* Now connect the two sockets */
 		if ((!reset_now) && (!close_s1))
 		{
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_CALL: link_gateway_peers passive=%d active=%d reset=%d close_s1=%d\n",
+				       s ? s->sockid : -1,
+				       active_s ? active_s->sockid : -1,
+				       reset_now,
+				       close_s1);
+				tp_handler_log_count++;
+			}
 			s->peer_socket = (tp_Socket *) active_s;
 			s->gateway_flags |= GATEWAY_PEER_WIN_NOT_OPENED;
 			active_s->peer_socket = (tp_Socket *) s;
 
 			s->gateway_flags |= GATEWAY_SEND_SYN;
+			if (tp_handler_log_count < 200)
+			{
+				printf("TP_CALL_DONE: link_gateway_peers passive=%d active=%d\n",
+				       s ? s->sockid : -1,
+				       active_s ? active_s->sockid : -1);
+				tp_handler_log_count++;
+			}
 		}
 		else
 		{
@@ -1078,8 +1275,32 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 		}
 
 		/* Now do the accept which should just come naturally */
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL: gateway_double_check_parameters passive sock=%d\n",
+			       s ? s->sockid : -1);
+			tp_handler_log_count++;
+		}
 		gateway_double_check_parameters (s);
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL_DONE: gateway_double_check_parameters passive sock=%d\n",
+			       s ? s->sockid : -1);
+			tp_handler_log_count++;
+		}
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL: gateway_double_check_parameters active sock=%d\n",
+			       active_s ? active_s->sockid : -1);
+			tp_handler_log_count++;
+		}
 		gateway_double_check_parameters (active_s);
+		if (tp_handler_log_count < 200)
+		{
+			printf("TP_CALL_DONE: gateway_double_check_parameters active sock=%d\n",
+			       active_s ? active_s->sockid : -1);
+			tp_handler_log_count++;
+		}
 
 		/* The end */
 
@@ -1170,6 +1391,17 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 #endif /* GATEWAY */
 
 #ifdef GATEWAY
+	if (tp_handler_log_count < 200)
+	{
+		printf("TP_GATEWAY_SWITCH: rc=%d s1=%d s2=%d s=%p active=%p flags=0x%x\n",
+		       rc,
+		       s1,
+		       s2,
+		       (void *)s,
+		       (void *)active_s,
+		       s ? s->gateway_flags : 0);
+		tp_handler_log_count++;
+	}
 	switch (rc)
     {
 		case 0:
@@ -1188,6 +1420,18 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 		default:
 			if ((s->gateway_flags & GATEWAY_SEND_SYN)  && (s2 > 0))
 			{
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL: tp_Connect active_sock=%d dst=0x%x:%u flags=0x%x state=%d active_div=%d recv_tap=%d\n",
+					       s2,
+					       rqts->ipv4_dst_addr,
+					       ntohs(tp->dstPort),
+					       s->gateway_flags,
+					       active_s ? active_s->state : -1,
+					       active_s ? active_s->divert_port : -1,
+					       active_s ? active_s->recv_tap_if : -1);
+					tp_handler_log_count++;
+				}
 				s->gateway_flags &= (~GATEWAY_SEND_SYN);
 				SET_ERR (0);
 
@@ -1215,6 +1459,18 @@ void tp_Handler (scps_np_rqts * rqts, int len, tp_Header * tp, int *already_free
 					tp_Abort(s1);
 					tp_Abort(s2);
 					return;
+				}
+				if (tp_handler_log_count < 200)
+				{
+					printf("TP_CALL_DONE: tp_Connect active_sock=%d rc=%d err=%d state=%d send=%p snd_una=%p flags=0x%x\n",
+					       s2,
+					       rc,
+					       GET_ERR (),
+					       active_s ? active_s->state : -1,
+					       (active_s && active_s->send_buff) ? (void *)active_s->send_buff->send : NULL,
+					       (active_s && active_s->send_buff) ? (void *)active_s->send_buff->snd_una : NULL,
+					       active_s ? active_s->gateway_flags : 0);
+					tp_handler_log_count++;
 				}
 
 				if ((s) && (active_s)) 
@@ -3320,8 +3576,21 @@ int other;
   	int one = 1;
   	int zero = 0;
   	tp_Socket *s;
+	static int gateway_set_options_log_count = 0;
 
   	s = (tp_Socket *) scheduler.sockets[sockid].ptr;
+	if (gateway_set_options_log_count < 200)
+	{
+		printf("GATEWAY_SET_OPTIONS_IN: sock=%d in_divert=%d other=%d gw_aif=%d gw_bif=%d pre_sock_div=%d pre_recv_tap=%d\n",
+		       sockid,
+		       divert_port,
+		       other,
+		       gw_ifs.aif_divport,
+		       gw_ifs.bif_divport,
+		       s != NULL ? s->divert_port : -1,
+		       s != NULL ? s->recv_tap_if : -1);
+		gateway_set_options_log_count++;
+	}
 
 #ifdef DEBUG_GATEWAY
   	logEventv(s, gateway, "gateway_set_options sockid(%d) divert_port(%d) other(%d)\n", sockid, divert_port, other);
@@ -3922,6 +4191,21 @@ int other;
 			}
       	break;
     	}
+	if (gateway_set_options_log_count < 200)
+	{
+		printf("GATEWAY_SET_OPTIONS_OUT: sock=%d in_divert=%d other=%d sock_div=%d recv_tap=%d np_recv=%d iface=%p route=%p def=%p other_route=%p\n",
+		       sockid,
+		       divert_port,
+		       other,
+		       s != NULL ? s->divert_port : -1,
+		       s != NULL ? s->recv_tap_if : -1,
+		       s != NULL ? s->np_rqts.recv_tap_if : -1,
+		       s != NULL ? (void *)s->np_rqts.interface : NULL,
+		       s != NULL ? (void *)s->rt_route : NULL,
+		       (void *)def_route,
+		       (void *)other_route);
+		gateway_set_options_log_count++;
+	}
 }
 #endif /* GATEWAY */
 

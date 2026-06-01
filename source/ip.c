@@ -130,6 +130,7 @@ ip_trequest (tp_Socket * s, struct mbuff *m, uint32_t * bytes_sent)
   struct addrs next_hop;
   int cc;
   int local_cnt=0;
+  static int ip_trequest_log_count = 0;
 
   /* 
    * Grab the appropriate template and route from the socket structure:
@@ -232,6 +233,23 @@ if (!ll_rawip) {
 		  interface->remote_ipaddr;    //temporarily
 	}	 
 #endif /* GATEWAY_DUAL_INTERFACE */
+
+  if (ip_trequest_log_count < 300)
+    {
+      printf("IP_TREQUEST_SEND: sock=%d state=%d sock_div=%d sock_recv=%d np_recv=%d iface=%p sched_if=%p dst=0x%x tpid=%d len=%u route=%p\n",
+             s != NULL ? s->sockid : -1,
+             s != NULL ? s->state : -1,
+             s != NULL ? s->divert_port : -1,
+             s != NULL ? s->recv_tap_if : -1,
+             s != NULL ? s->np_rqts.recv_tap_if : -1,
+             (void *)interface,
+             (void *)scheduler.interface,
+             s != NULL ? ntohl(s->ip_templ.nl_head.ipv4.destination) : 0,
+             s != NULL ? s->np_rqts.tpid : -1,
+             length,
+             (void *)nroute);
+      ip_trequest_log_count++;
+    }
 
 #ifndef DIVERT_N_RAWIP
   next_hop.nl_protocol = NL_PROTOCOL_IPV4;

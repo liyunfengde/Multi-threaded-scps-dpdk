@@ -17,6 +17,8 @@ struct _times {
     uint32_t rtt;
 };
 
+#define SCPS_TS_ARRAY_LEN_DEFAULT 16
+
 typedef struct scps_runtime_context {
     struct _scheduler scheduler;
     struct threads startup_thread;
@@ -52,7 +54,7 @@ typedef struct scps_runtime_context {
     unsigned int alarm_handler_sign;
     procref timer_fn[TIMER_COUNT];
     int TS_ARRAY_LEN;
-    struct _times ts_array[1];
+    struct _times ts_array[SCPS_TS_ARRAY_LEN_DEFAULT];
     int ts_index;
     int reset_rate_condition;
     int cluster_check;
@@ -94,6 +96,7 @@ typedef struct scps_runtime_context {
 
 scps_runtime_context *scps_runtime_context_current(void);
 void scps_runtime_context_set(scps_runtime_context *ctx);
+void scps_runtime_context_init_ts(scps_runtime_context *ctx);
 
 struct _scheduler *scps_runtime_scheduler_ref(void);
 tp_Socket **scps_runtime_tp_allsocs_ref(void);

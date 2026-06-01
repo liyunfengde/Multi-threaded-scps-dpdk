@@ -55,6 +55,10 @@
 #include "../include/dpdkinit.h"
 #include "../source/multi_tp_runtime.h"
 
+#ifndef GW_IPV4_PASSTHROUGH
+#define GW_IPV4_PASSTHROUGH 0
+#endif
+
 struct sockaddr_in sinme;
 struct sockaddr_in frominet;
 
@@ -96,6 +100,12 @@ multi_tp_signal_handler(int sig_num)
 int main(int argc, char **argv)
 {
 	printf("LYF int main \n");
+	printf("gateway startup: IPV4_PASSTHROUGH=%s\n",
+#if GW_IPV4_PASSTHROUGH
+	       "YES");
+#else
+	       "NO");
+#endif
 	char cwd[PATH_MAX];
 	// rfile
 	strcpy(rsc_file, "rfile");
@@ -152,6 +162,7 @@ int main(int argc, char **argv)
 			printf("failed to initialize multi-tp runtime\n");
 			return 1;
 		}
+		printf("main step 4 has done\n");
 
 		/* 第五步：真正启动 runtime。
 		 * 这里会准备模板 legacy runtime、为每个 worker 克隆私有 context，
@@ -162,10 +173,12 @@ int main(int argc, char **argv)
 			multi_tp_runtime_destroy(&multi_tp_rt);
 			return 1;
 		}
+		printf("main step 5 has done\n");
 
 		/* 第六步：主线程自己不做数据面处理，只作为总控线程存活。 */
 		while (!multi_tp_stop)
 		{
+			printf("sleeping...\n");
 			sleep(1);
 		}
 

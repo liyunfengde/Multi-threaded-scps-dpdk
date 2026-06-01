@@ -466,7 +466,7 @@ tp_BuildHdr (tp_Socket * s, struct mbuff *mbuffer, int push)
   mbuffer->m_mfx_count = 0;
 #endif /* MFX_TRANS */
 
-  option_start = (uint32_t *) ((uint32_t) (th) + 20);
+  option_start = (uint32_t *) ((u_char *) th + 20);
   
   /* end of basic TP header */
 
@@ -959,7 +959,7 @@ tp_BuildHdr_KA (tp_Socket * s, struct mbuff *mbuffer, int push)
   mbuffer->m_mfx_count = 0;
 #endif /* MFX_TRANS */
 
-  option_start = (uint32_t *) ((uint32_t) (th) + 20);
+  option_start = (uint32_t *) ((u_char *) th + 20);
   /* end of basic TP header */
 
   tp_hdr_len = 20;		/* start the tp length calculation 
@@ -1492,6 +1492,7 @@ tp_next_to_send (tp_Socket * s, struct _hole_element **hole)
 uint32_t
 tp_NewSend (tp_Socket * s, struct mbuff * mbuffer, BOOL force)
 {
+  static int tp_newsend_log_count = 0;
 
   tp_Header *th;
   in_Header *nh = NULL;
@@ -1512,6 +1513,25 @@ tp_NewSend (tp_Socket * s, struct mbuff * mbuffer, BOOL force)
 #ifdef FAIRER_GATEWAY
   s-> gateway_fairness_ctr = 0;
 #endif /* FAIRER GATEWAY */
+
+  if (tp_newsend_log_count < 300)
+    {
+      printf("TP_NEWSEND_IN\n");
+      tp_newsend_log_count++;
+    }
+  if (tp_newsend_log_count < 300)
+    {
+      printf("TP_NEWSEND_STATE force=%d route=%p flags=0x%x send=%p una=%p credit=%d burst=%u uwe=%u\n",
+             force,
+             s ? (void *)s->rt_route : NULL,
+             (s && s->rt_route) ? s->rt_route->flags : 0,
+             (s && s->send_buff) ? (void *)s->send_buff->send : NULL,
+             (s && s->send_buff) ? (void *)s->send_buff->snd_una : NULL,
+             (s && s->rt_route) ? (int)s->rt_route->current_credit : -1,
+             (s && s->rt_route) ? (unsigned)s->rt_route->max_burst_bytes : 0,
+             s ? (unsigned)s->lastuwein : 0);
+      tp_newsend_log_count++;
+    }
 
   if ((s->rt_route) && (s->rt_route->flags & RT_LINK_AVAIL))
     {
@@ -2296,6 +2316,23 @@ tp_NewSend (tp_Socket * s, struct mbuff * mbuffer, BOOL force)
 #endif /* MFX_SND_UNA_HOLE */
 	    }
 	}
+      if (!(took_while) && tp_newsend_log_count < 300)
+	{
+	  printf("TP_NEWSEND_NO_WHILE force=%d buf=%p mbuf=%p send=%p test=%d\n",
+	         force,
+	         (void *)buf,
+	         (void *)mbuffer,
+	         (s && s->send_buff) ? (void *)s->send_buff->send : NULL,
+	         test_val);
+	  tp_newsend_log_count++;
+	}
+    }
+  else if (tp_newsend_log_count < 300)
+    {
+      printf("TP_NEWSEND_NO_ROUTE route=%p flags=0x%x\n",
+             s ? (void *)s->rt_route : NULL,
+             (s && s->rt_route) ? s->rt_route->flags : 0);
+      tp_newsend_log_count++;
     }
   return (long_temp);
 }
@@ -2500,6 +2537,7 @@ tp_Send (tp_Socket * s, struct mbuff *mbuffer)
 
 uint32_t tp_iovCoalesce (tp_Socket * s, struct mbuff * m, uint32_t * bytes_sent)
 {
+	static int tp_iov_log_count = 0;
 	struct mbuff *working_mbuff;
 	tp_Header *th;
 	uint32_t long_temp;
@@ -2754,6 +2792,11 @@ uint32_t tp_iovCoalesce (tp_Socket * s, struct mbuff * m, uint32_t * bytes_sent)
     }
     else 
 	{
+        if (tp_iov_log_count < 300)
+        {
+          printf("TP_IOV_SKIP\n");
+          tp_iov_log_count++;
+        }
         *bytes_sent = long_temp;
 		cc = long_temp;
 	}
@@ -2830,5 +2873,10 @@ uint32_t tp_iovCoalesce (tp_Socket * s, struct mbuff * m, uint32_t * bytes_sent)
 	    stringNow3(0.02),
 	    htonl(th->seqnum)+100);
 #endif
+  if (tp_iov_log_count < 300)
+    {
+      printf("TP_IOV_OUT\n");
+      tp_iov_log_count++;
+    }
   return (cc);
 }

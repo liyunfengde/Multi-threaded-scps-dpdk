@@ -1,4 +1,5 @@
 #include "scps_runtime_context.h"
+#include <string.h>
 
 #undef scheduler
 #undef tp_allsocs
@@ -89,8 +90,8 @@ int delayed_sent;
 extern unsigned int sigprocmask_count;
 extern unsigned int alarm_handler_sign;
 procref timer_fn[TIMER_COUNT];
-int TS_ARRAY_LEN = 1;
-struct _times ts_array[1];
+int TS_ARRAY_LEN = SCPS_TS_ARRAY_LEN_DEFAULT;
+struct _times ts_array[SCPS_TS_ARRAY_LEN_DEFAULT];
 int ts_index;
 int reset_rate_condition = RESET_LOST_AND_REGAINED_RATE;
 int cluster_check = 1;
@@ -177,6 +178,20 @@ void scps_runtime_context_set(scps_runtime_context *ctx)
  *    `scheduler` 间接使用。
  * 3. 调用者功能：
  *    legacy 协议代码表面上在访问全局 `scheduler`，实际上通过这里被重定向。 */
+void scps_runtime_context_init_ts(scps_runtime_context *ctx)
+{
+    if (ctx == NULL) {
+        TS_ARRAY_LEN = SCPS_TS_ARRAY_LEN_DEFAULT;
+        ts_index = 0;
+        memset(ts_array, 0, sizeof(ts_array));
+        return;
+    }
+
+    ctx->TS_ARRAY_LEN = SCPS_TS_ARRAY_LEN_DEFAULT;
+    ctx->ts_index = 0;
+    memset(ctx->ts_array, 0, sizeof(ctx->ts_array));
+}
+
 struct _scheduler *scps_runtime_scheduler_ref(void)
 {
     extern struct _scheduler scheduler;

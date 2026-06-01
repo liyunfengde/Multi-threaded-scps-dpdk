@@ -322,7 +322,9 @@ static int update_bw(tp_Socket *s, ST_BBR *bbr)
 	bbr->g_max_bw = max(bbr->g_max_bw, bbr->fbw);
 	bbr->g_max_long_bw = max(bbr->g_max_long_bw, bbr->long_bw);
 	// printf("loss = %d\n",bbr->bloss);
+#if RIZHI
 	printf("bbr->fbw = %f %f    %f\n",fbw, bbr->fbw,s->np_rqts.fpacing_rate);
+#endif
 	// printf("g_max_bw = %f\n",bbr->g_max_bw);
 	// printf("g_max_long_bw = %f \n",bbr->g_max_long_bw);
 	// printf("bbr->cwnd:%d\n",bbr->cwnd);

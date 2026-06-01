@@ -363,6 +363,7 @@ int ll_tap_send(struct _interface *interface,
 	int rval;
 	int i;
 	tp_Socket *tmpsock = (tp_Socket *)rqts->sock;
+	static int ll_tap_send_log_count = 0;
 	memset((char *)&remote_addr, 0, sizeof(remote_addr));
 	remote_addr.sin_family = AF_INET;
 	remote_addr.sin_port = htons(*scps_runtime_scps_udp_port_ref());
@@ -370,6 +371,21 @@ int ll_tap_send(struct _interface *interface,
 	my_msg->msg_iov[0].iov_len = 0;
 
 	sock = rqts->recv_tap_if;
+	if (ll_tap_send_log_count < 300)
+	{
+		printf("LL_TAP_SEND_IN: sock=%d rqts_div=%d recv_tap=%d peer_tap=%d iface=%p sock_if=%p divert_if=%p route=%p data_len=%d proto=%d\n",
+		       sock,
+		       rqts != NULL ? rqts->divert_port_number : -1,
+		       rqts != NULL ? rqts->recv_tap_if : -1,
+		       rqts != NULL ? rqts->peer_tap_if : -1,
+		       (void *)interface,
+		       (void *)sock_interface,
+		       (void *)divert_interface,
+		       (void *)a_route,
+		       data_len,
+		       protocol);
+		ll_tap_send_log_count++;
+	}
 
 #ifdef GATEWAY_DUAL_INTERFACE
 	if (interface == sock_interface)
@@ -615,6 +631,15 @@ int ll_tap_send(struct _interface *interface,
 	{
 		if (multi_tp_runtime_tx_path_active())
 		{
+			if (ll_tap_send_log_count < 300)
+			{
+				printf("LL_TAP_SEND_TX: mode=owned_at sock=%d size=%d next_send=%u now=%u\n",
+				       sock,
+				       size,
+				       next_send_time,
+				       now_us);
+				ll_tap_send_log_count++;
+			}
 			rval = multi_tp_runtime_enqueue_tx_owned_at((uint16_t)sock,
 														linear_buffer,
 														(uint16_t)size,
@@ -645,6 +670,14 @@ int ll_tap_send(struct _interface *interface,
 	{
 		if (multi_tp_runtime_tx_path_active())
 		{
+			if (ll_tap_send_log_count < 300)
+			{
+				printf("LL_TAP_SEND_TX: mode=owned sock=%d size=%d now=%u\n",
+				       sock,
+				       size,
+				       now_us);
+				ll_tap_send_log_count++;
+			}
 			rval = multi_tp_runtime_enqueue_tx_owned((uint16_t)sock,
 													 linear_buffer,
 													 (uint16_t)size);

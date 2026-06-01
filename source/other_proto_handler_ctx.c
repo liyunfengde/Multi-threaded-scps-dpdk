@@ -49,6 +49,168 @@ static char CVSID[] = "$RCSfile: other_proto_handler.c,v $ -- $Revision: 1.10 $\
 
 int abs (int i);		/* test function prototype */
 
+static inline uint32_t
+other_proto_csum16_add(uint32_t sum, uint16_t v)
+{
+	return sum + (uint32_t)v;
+}
+
+static inline uint32_t
+other_proto_csum16_add_bytes(uint32_t sum, const uint8_t *buf, uint32_t len)
+{
+	uint32_t i = 0;
+
+	while ((i + 1) < len)
+	{
+		uint16_t w = ((uint16_t)buf[i] << 8) | (uint16_t)buf[i + 1];
+		sum = other_proto_csum16_add(sum, w);
+		i += 2;
+	}
+	if (i < len)
+	{
+		uint16_t w = ((uint16_t)buf[i] << 8);
+		sum = other_proto_csum16_add(sum, w);
+	}
+	return sum;
+}
+
+static inline uint16_t
+other_proto_csum16_fold(uint32_t sum)
+{
+	while (sum >> 16)
+	{
+		sum = (sum & 0xFFFFu) + (sum >> 16);
+	}
+	return (uint16_t)sum;
+}
+
+static inline uint16_t
+other_proto_csum16_finish(uint32_t sum)
+{
+	return (uint16_t)(~other_proto_csum16_fold(sum));
+}
+
+static void
+other_proto_fix_ipv4_l4_cksum_in_frame(uint8_t *frame, int frame_len, int l3_off)
+{
+	const int ip_min_hlen = 20;
+	const int tcp_min_hlen = 20;
+	const int udp_hlen = 8;
+	const int icmp_min_hlen = 4;
+	uint8_t *ip;
+	uint8_t ver_ihl;
+	int ihl, tot_len, l4_len;
+	uint8_t proto;
+	uint8_t *l4;
+
+	if (frame == NULL || l3_off < 0 || frame_len <= (l3_off + ip_min_hlen))
+	{
+		return;
+	}
+
+	ip = frame + l3_off;
+	ver_ihl = ip[0];
+	if ((ver_ihl >> 4) != 4)
+	{
+		return;
+	}
+
+	ihl = (ver_ihl & 0x0F) * 4;
+	if (ihl < ip_min_hlen || frame_len < (l3_off + ihl))
+	{
+		return;
+	}
+
+	tot_len = ((int)ip[2] << 8) | (int)ip[3];
+	if (tot_len < ihl || frame_len < (l3_off + tot_len))
+	{
+		return;
+	}
+
+	proto = ip[9];
+
+	ip[10] = 0;
+	ip[11] = 0;
+	{
+		uint16_t ip_ck = other_proto_csum16_finish(
+			other_proto_csum16_add_bytes(0, ip, (uint32_t)ihl));
+		ip[10] = (uint8_t)(ip_ck >> 8);
+		ip[11] = (uint8_t)(ip_ck & 0xFF);
+	}
+
+	l4 = ip + ihl;
+	l4_len = tot_len - ihl;
+	if (frame_len < (l3_off + ihl + l4_len))
+	{
+		return;
+	}
+
+	if (proto == 6)
+	{
+		uint32_t sum = 0;
+		uint16_t tcp_ck;
+
+		if (l4_len < tcp_min_hlen)
+		{
+			return;
+		}
+
+		l4[16] = 0;
+		l4[17] = 0;
+		sum = other_proto_csum16_add_bytes(sum, ip + 12, 8);
+		sum = other_proto_csum16_add(sum, (uint16_t)proto);
+		sum = other_proto_csum16_add(sum, (uint16_t)l4_len);
+		sum = other_proto_csum16_add_bytes(sum, l4, (uint32_t)l4_len);
+		tcp_ck = other_proto_csum16_finish(sum);
+		if (tcp_ck == 0)
+		{
+			tcp_ck = 0xFFFF;
+		}
+		l4[16] = (uint8_t)(tcp_ck >> 8);
+		l4[17] = (uint8_t)(tcp_ck & 0xFF);
+	}
+	else if (proto == 17)
+	{
+		uint32_t sum = 0;
+		uint16_t udp_ck;
+
+		if (l4_len < udp_hlen)
+		{
+			return;
+		}
+
+		l4[6] = 0;
+		l4[7] = 0;
+		sum = other_proto_csum16_add_bytes(sum, ip + 12, 8);
+		sum = other_proto_csum16_add(sum, (uint16_t)proto);
+		sum = other_proto_csum16_add(sum, (uint16_t)l4_len);
+		sum = other_proto_csum16_add_bytes(sum, l4, (uint32_t)l4_len);
+		udp_ck = other_proto_csum16_finish(sum);
+		if (udp_ck == 0)
+		{
+			udp_ck = 0xFFFF;
+		}
+		l4[6] = (uint8_t)(udp_ck >> 8);
+		l4[7] = (uint8_t)(udp_ck & 0xFF);
+	}
+	else if (proto == 1)
+	{
+		uint16_t icmp_ck;
+
+		if (l4_len < icmp_min_hlen)
+		{
+			return;
+		}
+
+		l4[2] = 0;
+		l4[3] = 0;
+		icmp_ck = other_proto_csum16_finish(
+			other_proto_csum16_add_bytes(0, l4, (uint32_t)l4_len));
+		l4[2] = (uint8_t)(icmp_ck >> 8);
+		l4[3] = (uint8_t)(icmp_ck & 0xFF);
+	}
+}
+
 //other_proto_pkt_t *pkt;
 /*
  * Handler for incoming TP packets.
@@ -161,6 +323,7 @@ unsigned char proto;
 	int interface_side = -1;
 	int fd;
 	int k = 0;
+	static int other_proto_handler_log_count = 0;
 
 	uint32_t dst_ipaddr = 0;
     	uint32_t dst_netmask = 0;
@@ -194,6 +357,20 @@ unsigned char proto;
 		fd = interface->tun_c_fd;
 	}
 #endif
+
+	if (other_proto_handler_log_count < 200)
+	{
+		printf("other_proto_Handler: proto=%u divert_port=%d side=%d fd=%d size=%d offset=%d src=0x%x dst=0x%x\n",
+		       (unsigned)proto,
+		       rqts != NULL ? rqts->divert_port_number : -1,
+		       interface_side,
+		       fd,
+		       (*buffer)->size,
+		       (*buffer)->offset,
+		       rqts != NULL ? rqts->ipv4_src_addr : 0,
+		       rqts != NULL ? rqts->ipv4_dst_addr : 0);
+		other_proto_handler_log_count++;
+	}
 
 	if(interface_side == AIF)
 	{
@@ -232,6 +409,9 @@ unsigned char proto;
 #endif
 
 			q_addt (other_proto[interface_side].r_and_q[0].q, (char *) pkt); 
+			printf("other_proto_Handler: enqueued AIF qlen=%d fd=%d\n",
+			       other_proto[interface_side].r_and_q[0].q->q_len,
+			       fd);
 		}
 	}
 
@@ -290,7 +470,21 @@ unsigned char proto;
 #endif
 
 				q_addt (other_proto[interface_side].r_and_q[k].q, (char *) pkt); 
+				printf("other_proto_Handler: enqueued BIF idx=%d qlen=%d fd=%d route_dst=0x%x route_mask=0x%x route_src=0x%x src_mask=0x%x\n",
+				       k,
+				       other_proto[interface_side].r_and_q[k].q->q_len,
+				       fd,
+				       dst_ipaddr,
+				       dst_netmask,
+				       src_ipaddr,
+				       src_netmask);
 			}
+		}
+		else
+		{
+			printf("other_proto_Handler: no route match for BIF src=0x%x dst=0x%x\n",
+			       rqts->ipv4_src_addr,
+			       rqts->ipv4_dst_addr);
 		}
 	}
 
@@ -347,7 +541,16 @@ void other_proto_emit ()
        				pkt->offset -=SIZE_OF_ETHER_PART;
        	   		pkt->length +=SIZE_OF_ETHER_PART;
 					}
+					other_proto_fix_ipv4_l4_cksum_in_frame(pkt->data,
+													 pkt->length,
+													 pkt->offset);
+					printf("other_proto_emit: dequeue AIF fd=%d len=%d offset=%d send_len=%d\n",
+					       pkt->fd,
+					       len,
+					       pkt->offset,
+					       pkt->length);
 					rc = ll_tap_qk_send (pkt->fd, pkt->data + pkt->offset, pkt->length);
+					printf("other_proto_emit: AIF ll_tap_qk_send rc=%d fd=%d\n", rc, pkt->fd);
 #else
 					len = pkt->length;
 					rc = write(pkt->fd, pkt->data, pkt->length);
@@ -451,7 +654,20 @@ void other_proto_emit ()
        						pkt->offset -=SIZE_OF_ETHER_PART;
        	   				pkt->length +=SIZE_OF_ETHER_PART;
 							}
+							other_proto_fix_ipv4_l4_cksum_in_frame(pkt->data,
+														 pkt->length,
+														 pkt->offset);
+							printf("other_proto_emit: dequeue BIF idx=%d fd=%d len=%d offset=%d send_len=%d\n",
+							       k,
+							       pkt->fd,
+							       len,
+							       pkt->offset,
+							       pkt->length);
 							rc = ll_tap_qk_send (pkt->fd, pkt->data + pkt->offset, pkt->length);
+							printf("other_proto_emit: BIF ll_tap_qk_send rc=%d fd=%d idx=%d\n",
+							       rc,
+							       pkt->fd,
+							       k);
 #else
 							len = pkt->length;
 							rc = write(pkt->fd, pkt->data, pkt->length);

@@ -73,6 +73,12 @@ PROTOCOLS += -DGW_IPV4_PASSTHROUGH=$(IPV4_PASSTHROUGH)
 DISABLE_PACING ?= 1
 PROTOCOLS += -DGW_DISABLE_PACING=$(DISABLE_PACING)
 
+# Log control:
+# 0 -> reduce verbose logs (default)
+# 1 -> enable all logs
+RIZHI ?= 0
+PROTOCOLS += -DRIZHI=$(RIZHI)
+
 # LOWER_LAYER provides information regarding encapsulation to the ll_support code
 # LOWER_LAYER = [ -DLL_RAWIP | -DLL_LOOPBACK  ]
 #
