@@ -79,6 +79,14 @@ PROTOCOLS += -DGW_DISABLE_PACING=$(DISABLE_PACING)
 RIZHI ?= 0
 PROTOCOLS += -DRIZHI=$(RIZHI)
 
+# Multi-core CPU affinity control:
+# 0 -> disable multi-core CPU binding (default)
+# 1 -> enable multi-core CPU binding (each thread bound to separate CPU)
+MCORE ?= 0
+ifeq ($(MCORE),1)
+PROTOCOLS += -DMCORE
+endif
+
 # LOWER_LAYER provides information regarding encapsulation to the ll_support code
 # LOWER_LAYER = [ -DLL_RAWIP | -DLL_LOOPBACK  ]
 #

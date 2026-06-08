@@ -1,7 +1,9 @@
 #include "multi_tp_runtime.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
+#include <sched.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -25,10 +27,35 @@
 #include "my_malloc_free.h"
 #include "scps_runtime_context.h"
 
+/* 多核CPU绑定功能开关
+ * 通过 Makefile 中的 MCORE 参数控制：
+ *   make MCORE=0  - 禁用多核CPU绑定（默认）
+ *   make MCORE=1  - 启用多核CPU绑定
+ * 不要在此处手动定义 MCORE 宏 */
+
 static unsigned g_multi_tp_requested_workers;
 static multi_tp_runtime *g_multi_tp_active_runtime;
 extern unsigned int portmask;
 extern struct rte_mempool *l2fwd_pktmbuf_pool;
+
+#ifdef MCORE
+/* CPU亲和性设置函数：将线程绑定到指定的CPU核心 */
+static int set_thread_affinity(pthread_t thread, int cpu_id)
+{
+    cpu_set_t cpuset;
+    CPU_ZERO(&cpuset);
+    CPU_SET(cpu_id, &cpuset);
+    
+    int rc = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+    if (rc != 0) {
+        printf("Failed to set thread affinity to CPU %d: %s\n", 
+               cpu_id, strerror(rc));
+        return -1;
+    }
+    printf("Thread bound to CPU %d\n", cpu_id);
+    return 0;
+}
+#endif /* MCORE */
 
 /* 概念定义：
  * 1. runtime：multi_tp_runtime，表示外层多线程调度框架本身，管理 RX/TX
@@ -1167,11 +1194,33 @@ int multi_tp_runtime_init(multi_tp_runtime *runtime, unsigned worker_count)
 int multi_tp_runtime_start(multi_tp_runtime *runtime)
 {
     unsigned i;
+#ifdef MCORE
+    int available_cpus;
+    int required_cpus;
+#endif
 
     if (runtime == NULL || runtime->worker_count == 0)
     {
         return -1;
     }
+
+#ifdef MCORE
+    /* 检查可用的CPU核心数量 */
+    available_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    required_cpus = 2 + runtime->worker_count; /* RX + TX + workers */
+    
+    printf("CPU affinity setup: available=%d, required=%d (RX + TX + %u workers)\n",
+           available_cpus, required_cpus, runtime->worker_count);
+    
+    if (available_cpus < required_cpus)
+    {
+        printf("Warning: Need %d CPUs but only %d available. "
+               "Some threads will share CPUs.\n",
+               required_cpus, available_cpus);
+    }
+#else
+    printf("Multi-core CPU affinity is DISABLED (MCORE not defined)\n");
+#endif
 
     /* active runtime 一旦发布出去，旧发送路径就能检测到：
      * 当前已进入 multi-TP 模式，应改走 tx_ring，而不是直接发包。 */
@@ -1204,12 +1253,19 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
      * TX -> worker -> RX
      * 这样 RX 真正放流量进来时，消费者和发包路径都已经准备好了。 */
     /* 启动顺序是 TX -> worker -> RX，确保收包前发送和消费路径都已经就绪。 */
+    /* 创建并绑定TX线程到CPU 1 */
     if (pthread_create(&runtime->tx_thread, NULL, multi_tp_tx_main, runtime) != 0)
     {
         g_multi_tp_active_runtime = NULL;
         return -1;
     }
     runtime->tx_thread_started = true;
+#ifdef MCORE
+    if (set_thread_affinity(runtime->tx_thread, 1) != 0)
+    {
+        printf("Warning: Failed to bind TX thread to CPU 1\n");
+    }
+#endif
     printf("multi-TP: TX thread  has started,926\n");
 
     for (i = 0; i < runtime->worker_count; i++)
@@ -1228,11 +1284,20 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
             return -1;
         }
         runtime->workers[i].thread_started = true;
+        
+#ifdef MCORE
+        /* 绑定worker i到CPU (i + 2) */
+        if (set_thread_affinity(runtime->workers[i].thread, i + 2) != 0)
+        {
+            printf("Warning: Failed to bind worker %u to CPU %u\n", i, i + 2);
+        }
+#endif
     }
     printf("multi-TP: all worker threads have started,943\n");
 
     /* RX 最后启动。此时 worker 和 TX 都已经准备好，避免包先到而消费者未就绪。 */
     /* RX 最后启动，避免包先到而 worker/TX 还没准备好。 */
+    /* 创建并绑定RX线程到CPU 0 */
     if (pthread_create(&runtime->rx_thread, NULL, multi_tp_rx_dispatch_main, runtime) != 0)
     {
         runtime->stop_requested = 1;
@@ -1240,6 +1305,12 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
         return -1;
     }
     runtime->rx_thread_started = true;
+#ifdef MCORE
+    if (set_thread_affinity(runtime->rx_thread, 0) != 0)
+    {
+        printf("Warning: Failed to bind RX thread to CPU 0\n");
+    }
+#endif
     printf("multi-TP: RX thread has started,953\n");
 
     /* 所有线程就绪后，再广播 INIT_CONTEXT，
@@ -1252,6 +1323,18 @@ int multi_tp_runtime_start(multi_tp_runtime *runtime)
         return -1;
     }
     printf("multi-TP: all threads initialized,963\n");
+    
+#ifdef MCORE
+    /* 打印CPU绑定信息 */
+    printf("Multi-TP runtime started with CPU affinity:\n");
+    printf("  RX thread  -> CPU 0\n");
+    printf("  TX thread  -> CPU 1\n");
+    for (i = 0; i < runtime->worker_count; i++)
+    {
+        printf("  Worker %u   -> CPU %u\n", i, i + 2);
+    }
+#endif
+    
     return 0;
 }
 

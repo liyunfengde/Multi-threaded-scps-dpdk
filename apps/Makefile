@@ -24,6 +24,14 @@ SRCS-y := gateway.c
 CFLAGS += -O2 -D_GNU_SOURCE -pthread -DGATEWAY -I$(SRCDIR)/../lib
 ##CFLAGS += $(WERROR_FLAGS)
 
+# Multi-core CPU affinity control:
+# 0 -> disable multi-core CPU binding (default)
+# 1 -> enable multi-core CPU binding (each thread bound to separate CPU)
+MCORE ?= 0
+ifeq ($(MCORE),1)
+CFLAGS += -DMCORE
+endif
+
 LDLIBS += -L$(subst apps,source,$(RTE_OUTPUT))/lib
 LDLIBS += -lscps
 
