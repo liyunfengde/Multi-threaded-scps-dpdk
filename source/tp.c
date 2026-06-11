@@ -57,8 +57,6 @@ extern char config_span_name[];
 int receives, max_receives;
 
 extern int print_list_now;
-extern struct _clust_mem_map clust_mem_map;
-
 
 /*
  * busy-wait loop for tp.

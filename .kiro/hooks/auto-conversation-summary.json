@@ -1,0 +1,12 @@
+{
+  "name": "Auto Conversation Summary",
+  "version": "1.0.0",
+  "description": "对话结束时自动总结重要内容并追加到记忆系统",
+  "when": {
+    "type": "agentStop"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "对话结束。如果本次对话包含重要内容（新发现、问题解决、架构理解、关键决策、代码修改），生成3-5行的简洁总结，自动追加到 .kiro/steering/03-conversation-history.md 末尾。格式：### [日期] + 要点列表。只记录重要内容，简单问答忽略。"
+  }
+}

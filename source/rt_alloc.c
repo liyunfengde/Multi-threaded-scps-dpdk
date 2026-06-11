@@ -62,7 +62,7 @@ int smtu;
 	route_sock_fd = scps_socket (AF_INET, SOCK_ROUTE, 0);
 
 	if (route_sock_fd == -1) {
-		printf ("%s %d route_sock  == -1\n", __FILE__, __LINE__);
+		printf ("%s %d scps_socket(SOCK_ROUTE) failed\n", __FILE__, __LINE__);
 		return (-1);
 	}
 
@@ -174,7 +174,7 @@ int cong_control;
 	route_sock_fd = scps_socket (AF_INET, SOCK_ROUTE, 0);
 
 	if (route_sock_fd == -1) {
-		printf ("%s %d route_sock  == -1\n", __FILE__, __LINE__);
+		printf ("%s %d scps_socket(SOCK_ROUTE) failed\n", __FILE__, __LINE__);
 		return (-1);
 	}
 

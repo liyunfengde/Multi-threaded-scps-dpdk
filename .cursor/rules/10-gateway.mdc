@@ -1,0 +1,13 @@
+---
+description: Gateway 主程序模块指南
+globs: "**/gateway.c,apps/gateway/**"
+alwaysApply: false
+---
+
+# Gateway 模块
+
+编辑匹配文件前，必须先读取模块指南：
+
+`.kiro/steering/modules/gateway-guide.md`
+
+深入流程细节时参考：`docs/architecture/gateway-flow.md`

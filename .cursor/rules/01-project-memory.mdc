@@ -1,0 +1,29 @@
+---
+description: SCPS Gateway 项目记忆索引
+alwaysApply: true
+---
+
+# 项目记忆
+
+## 快速上下文
+
+涉及本项目时，按需读取（不复制内容到回复，以源文件为准）：
+
+| 主题 | 文件 |
+|------|------|
+| 项目概览 | `.kiro/steering/00-project-overview.md` |
+| 架构知识 | `.kiro/steering/01-architecture-knowledge.md` |
+| 关键发现 | `.kiro/steering/02-key-findings.md` |
+| 文档导航 | `docs/README.md` |
+
+## 详细文档（`docs/`）
+
+- 多线程架构 → `docs/architecture/multi-threading.md`
+- Gateway 流程 → `docs/architecture/gateway-flow.md`
+- Segfault 分析 → `docs/troubleshooting/segfault-and-crash.md`
+- 日志系统 → `docs/troubleshooting/log-system.md`
+- MCORE 指南 → `docs/development/mcore-guide.md`
+
+## 记忆更新
+
+发现重要结论时，更新 `docs/` 对应子目录内的**已有文件**（见 `docs/README.md` 归档规则），并追加 `DEVELOPMENT_LOG.md`。

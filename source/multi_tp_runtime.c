@@ -57,6 +57,18 @@ static int set_thread_affinity(pthread_t thread, int cpu_id)
 }
 #endif /* MCORE */
 
+/* 设置当前线程名，便于 top -H / ps -T / pidstat -t 区分 Multi-TP 业务线程。
+ * Linux comm 最长 15 字节（不含结尾 \0）。 */
+static void multi_tp_set_current_thread_name(const char *name)
+{
+    int rc = pthread_setname_np(pthread_self(), name);
+    if (rc != 0)
+    {
+        printf("Warning: pthread_setname_np(%s) failed: %s\n",
+               name, strerror(rc));
+    }
+}
+
 /* 概念定义：
  * 1. runtime：multi_tp_runtime，表示外层多线程调度框架本身，管理 RX/TX
  *    线程、worker 线程、各类 ring 和全局统计。
@@ -519,6 +531,10 @@ static void *multi_tp_worker_main(void *opaque)
 {
     multi_tp_worker_ctx *worker = (multi_tp_worker_ctx *)opaque;
     bool init_wait_logged = false;
+    char thread_name[16];
+
+    snprintf(thread_name, sizeof(thread_name), "mt-w%u", worker->worker_id);
+    multi_tp_set_current_thread_name(thread_name);
 
     /* worker 主循环：
      * 1. 先处理控制消息
@@ -576,6 +592,8 @@ static void *multi_tp_tx_main(void *opaque)
 {
     multi_tp_runtime *runtime = (multi_tp_runtime *)opaque;
     bool first_tx_logged = false;
+
+    multi_tp_set_current_thread_name("mt-tx");
     bool first_tx_drop_logged = false;
     bool first_ipv4_tx_logged = false;
 
@@ -745,6 +763,8 @@ static void *multi_tp_rx_dispatch_main(void *opaque)
     multi_tp_runtime *runtime = (multi_tp_runtime *)opaque;
     struct rte_mbuf *pkts_burst[MAX_PKT_BURST];
     bool first_rx_logged = false;
+
+    multi_tp_set_current_thread_name("mt-rx");
 
     /* RX 线程尽量保持“薄”：
      * 只负责收包、提取 flow 身份、选择 worker、入队。

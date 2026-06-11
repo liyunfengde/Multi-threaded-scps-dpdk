@@ -1,0 +1,13 @@
+---
+description: DPDK 集成模块指南
+globs: "**/dpdk*,**/dpdkinit*"
+alwaysApply: false
+---
+
+# DPDK 集成模块
+
+编辑匹配文件前，必须先读取模块指南：
+
+`.kiro/steering/modules/dpdk-integration.md`
+
+实现细节可写入：`docs/implementation/`（在用户要求或确有重要发现时）

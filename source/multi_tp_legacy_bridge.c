@@ -24,6 +24,7 @@
 #include "my_malloc_free.h"
 #include "other_proto_handler.h"
 #include "scps_ri_rules.h"
+#include "buffer.h"
 #include "scps_runtime_context.h"
 #include "scpsudp.h"
 #include "tap.h"
@@ -48,6 +49,9 @@
 #undef divert_interface
 #undef timer_wheel
 #undef timer_interval
+#undef sys_memory
+#undef clust_mem_map
+#undef cluster_id_counter
 #ifdef GATEWAY
 #undef gw_ifs
 #undef other_proto
@@ -1177,6 +1181,9 @@ static void multi_tp_legacy_do_init_once(void)
         &g_multi_tp_legacy_template_runtime.startup_thread;
     g_multi_tp_legacy_template_runtime.out_msg.msg_iov =
         g_multi_tp_legacy_template_runtime.out_iov;
+    init_sys_memory(&g_multi_tp_legacy_template_runtime.sys_memory, 1);
+    init_clust_mem_map(&g_multi_tp_legacy_template_runtime.clust_mem_map);
+    g_multi_tp_legacy_template_runtime.cluster_id_counter = -1;
     /* 利用 TLS 绑定模板上下文，让 scps_Init() 的初始化结果
      * 落到模板 runtime 中，而不是旧的进程级全局变量上。 */
     scps_runtime_context_set(&g_multi_tp_legacy_template_runtime);

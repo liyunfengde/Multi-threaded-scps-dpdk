@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [
+      {
+        "type": "prompt",
+        "prompt": "本次对话即将结束。若包含重要内容（新发现、问题解决、架构理解、关键决策、代码修改），执行以下步骤；若为简单问答则跳过。\n\n## 1. 开发日志\n追加到项目根目录 `DEVELOPMENT_LOG.md` 末尾，格式：\n```\n## YYYY-MM-DD HH:MM - 简短标题\n\n**问题/任务**：...\n**原因/分析**：...\n**解决/结论**：...\n**文件**：...\n```\n\n## 2. 项目文档（重要发现时）\n判断应更新 `docs/` 哪个已有文件（禁止修改 `docs/` 目录结构，禁止修改 `.kiro/`）：\n- 架构相关 → `docs/architecture/` 下已有 md\n- 故障排查 → `docs/troubleshooting/` 下已有 md\n- 开发指南 → `docs/development/` 下已有 md\n- 实现细节 → `docs/implementation/` 下已有 md\n\n在回复中明确说明：更新了哪个 docs 文件、追加/修改了什么要点。若无需更新 docs，说明原因。\n\n## 3. 禁止\n- 不修改 `.kiro/` 任何文件\n- 不在项目根目录新建 `XXX_ANALYSIS.md` 类文档\n- 不创建 `docs/` 新顶层目录"
+      }
+    ]
+  }
+}

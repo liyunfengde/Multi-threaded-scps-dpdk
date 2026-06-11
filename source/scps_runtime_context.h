@@ -92,6 +92,11 @@ typedef struct scps_runtime_context {
     int route_sock;
     int route_sock2;
     int route_socket_list[ROUTE_SOCKET_LIST_MAX];
+    
+    /* Thread-local memory management (TLS isolation for MCORE) */
+    struct _sys_memory sys_memory;        /* Per-thread memory pool */
+    struct _clust_mem_map clust_mem_map;  /* Per-thread cluster map */
+    int cluster_id_counter;               /* Per-thread cluster ID generator */
 } scps_runtime_context;
 
 scps_runtime_context *scps_runtime_context_current(void);
@@ -158,6 +163,11 @@ other_proto_q_t *scps_runtime_other_proto_ipv6_ref(void);
 int *scps_runtime_other_proto_initialized_ref(void);
 #endif
 
+/* Memory management TLS accessors */
+struct _sys_memory *scps_runtime_sys_memory_ref(void);
+struct _clust_mem_map *scps_runtime_clust_mem_map_ref(void);
+int *scps_runtime_cluster_id_counter_ref(void);
+
 #define scheduler (*scps_runtime_scheduler_ref())
 #define tp_allsocs (*scps_runtime_tp_allsocs_ref())
 #define udp_allsocs (*scps_runtime_udp_allsocs_ref())
@@ -210,5 +220,12 @@ int *scps_runtime_other_proto_initialized_ref(void);
 #define other_proto_ipv6 (scps_runtime_other_proto_ipv6_ref())
 #define other_proto_initialized (*scps_runtime_other_proto_initialized_ref())
 #endif
+
+/* 线程局部内存池：与 scheduler 等 TLS 宏同一模式。
+ * 注意：宏名 cluster_id_counter 不可叫 cluster_id，会与 mbcluster.cluster_id 冲突。
+ * 访问 runtime 结构体成员（runtime->sys_memory 等）的文件须先 #undef 这些宏。 */
+#define sys_memory (*(scps_runtime_sys_memory_ref()))
+#define clust_mem_map (*(scps_runtime_clust_mem_map_ref()))
+#define cluster_id_counter (*(scps_runtime_cluster_id_counter_ref()))
 
 #endif

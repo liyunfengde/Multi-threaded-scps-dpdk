@@ -204,7 +204,12 @@ struct _sys_memory
     struct _hole_element *hole_list;
   };
 
-extern struct _sys_memory sys_memory;
+/* 内存池 TLS 宏（sys_memory / clust_mem_map / cluster_id_counter）定义在
+ * scps_runtime_context.h 末尾；使用这些符号的 .c 文件须包含该头文件。
+ * 单线程回退用的静态全局在 buffer.c 中定义。 */
+extern struct _sys_memory _sys_memory_global;
+extern struct _clust_mem_map _clust_mem_map_global;
+extern int _cluster_id_global;
 
 struct record_boundary
   {
@@ -397,6 +402,10 @@ int
 
 int
   mb_insert (struct _buffer *buffer, struct mbuff *before, struct mbuff *new);
+
+/* Memory management initialization for MCORE threading */
+void init_sys_memory(struct _sys_memory *mem, int is_worker_thread);
+void init_clust_mem_map(struct _clust_mem_map *map);
 
 
 #endif /* buffer_h */

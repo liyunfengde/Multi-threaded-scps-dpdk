@@ -40,8 +40,8 @@ static char CVSID[] = "$RCSfile: tp_handler.c,v $ -- $Revision: 1.75 $\n";
 #endif
 
 int abs (int i);		/* test function prototype */
-int i;
-int ii = 0;
+/* Removed global variables 'i' and 'ii' to fix multi-threading race conditions.
+ * These are now declared locally where needed. */
 
 int
 tp_CompressedHandler (scps_np_rqts * rqts, int len, tp_Header * tp)
@@ -3249,6 +3249,7 @@ tp_Socket *from;
 tp_Socket *to;
 {
 	int can_be_read, can_be_written, to_be_moved, clusters;
+	int i;  /* Local loop counter for data transfer */
 
 #if defined (__FreeBSD__) || defined (__OpenBSD__) || defined(__NetBSD__)
 #define BUFFER_SIZ 32000

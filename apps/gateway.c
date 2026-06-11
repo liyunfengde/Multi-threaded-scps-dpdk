@@ -52,6 +52,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include <limits.h>
+#include <pthread.h>
 #include "../include/dpdkinit.h"
 #include "../source/multi_tp_runtime.h"
 
@@ -174,6 +175,11 @@ int main(int argc, char **argv)
 			return 1;
 		}
 		printf("main step 5 has done\n");
+
+		if (pthread_setname_np(pthread_self(), "mt-main") != 0)
+		{
+			printf("Warning: failed to set main thread name\n");
+		}
 
 		/* 第六步：主线程自己不做数据面处理，只作为总控线程存活。 */
 		while (!multi_tp_stop)

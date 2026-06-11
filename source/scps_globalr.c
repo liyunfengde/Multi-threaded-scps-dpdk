@@ -37,8 +37,8 @@ init_default_routes ()
 	rc = route_create_default (2000000, 1500, 1500);
 	if (rc != 1) {
 		printf ("Error on creating default routes II\n");
-	other_route = route_list_head;
 	}
+	other_route = route_list_head;
 #endif /* GATEWAY */
 
 }

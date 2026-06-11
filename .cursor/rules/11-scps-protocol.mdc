@@ -1,0 +1,13 @@
+---
+description: SCPS 协议栈模块指南
+globs: "**/scps*.c,**/scps*.h"
+alwaysApply: false
+---
+
+# SCPS 协议模块
+
+编辑匹配文件前，必须先读取模块指南：
+
+`.kiro/steering/modules/scps-protocol.md`
+
+相关排障参考：`docs/troubleshooting/segfault-and-crash.md`、`docs/troubleshooting/log-system.md`

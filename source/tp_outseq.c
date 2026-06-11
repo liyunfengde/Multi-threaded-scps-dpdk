@@ -1,6 +1,7 @@
 #include <string.h>
 #include "../include/scps.h"
 #include "scpstp.h"
+#include "scps_runtime_context.h"
 #include <sys/types.h>
 
 #ifndef NO_CVS_IDENTIFY

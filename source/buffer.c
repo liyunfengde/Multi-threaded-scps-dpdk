@@ -28,7 +28,12 @@ static char CVSID[] = "$RCSfile: buffer.c,v $ -- $Revision: 1.31 $\n";
 extern void fix_tp_header (void *, struct mbuff *);
 
 #include "scps_runtime_context.h"
-struct _sys_memory sys_memory =
+
+/*
+ * MCORE 多线程：各线程通过 scps_runtime_context.h 中的 TLS 宏访问独立内存池。
+ * 未绑定 runtime 上下文时，scps_runtime_*_ref() 回退到下列静态全局。
+ */
+struct _sys_memory _sys_memory_global =
 {
   TOTAL_SYSTEM_BUFFERS,		/* Total buffer space */
   0,				/* Amount of space now in use */
@@ -74,7 +79,8 @@ struct _sys_memory sys_memory =
   NULL
 };
 
-struct _clust_mem_map clust_mem_map;
+struct _clust_mem_map _clust_mem_map_global;
+int _cluster_id_global = -1;
 
 /*
  * Adds 'buf' to the end of the linked list 'q'. (Intended to be used for
@@ -84,7 +90,6 @@ struct _clust_mem_map clust_mem_map;
  * modification.
  */
 
-int cluster_id = -1;
 int
 enq_mbuff (struct mbuff *buf, struct _buffer *q)
 {
@@ -580,14 +585,14 @@ alloc_mbclus (int reserve_pool)
 	      return ((struct mbcluster *) NULL);
 	    }
 	  memset (temp, 0, sizeof (struct mbcluster));
-	  cluster_id++;
-	  temp ->cluster_id = cluster_id;
+	  cluster_id_counter++;
+	  temp ->cluster_id = cluster_id_counter;
 	  sys_memory.clust_created++;
 	  sys_memory.clust_in_use++;
 /*          registerBlock (temp, 10, __FILE__,  __LINE__); */
-          clust_mem_map.clust_list [cluster_id].used = 1;
-          clust_mem_map.clust_list [cluster_id].clust = temp;
-          clust_mem_map.clust_list [cluster_id].where = 0;
+          clust_mem_map.clust_list [cluster_id_counter].used = 1;
+          clust_mem_map.clust_list [cluster_id_counter].clust = temp;
+          clust_mem_map.clust_list [cluster_id_counter].where = 0;
 	  return (temp);
 	}
       else
@@ -3400,4 +3405,80 @@ if(new_head)
     }
 
   return (mbuffer);
+}
+
+
+/*
+ * Initialize sys_memory for a thread's runtime context
+ * Used in MCORE mode to give each thread its own memory pool
+ * 
+ * Memory allocation strategy (按需分配 - 方案B):
+ *   - Worker threads: 25% of total (main protocol processing)
+ *   - RX/TX threads: 12.5% of total (packet forwarding only)
+ */
+void init_sys_memory(struct _sys_memory *mem, int is_worker_thread)
+{
+    uint32_t thread_quota;
+    
+    if (is_worker_thread) {
+        /* Worker threads handle most protocol logic */
+        thread_quota = (uint32_t)(TOTAL_SYSTEM_BUFFERS * 0.25);
+    } else {
+        /* RX/TX threads do minimal buffering */
+        thread_quota = (uint32_t)(TOTAL_SYSTEM_BUFFERS * 0.125);
+    }
+    
+    memset(mem, 0, sizeof(struct _sys_memory));
+    
+    mem->tot_buff_size = thread_quota;
+    mem->mbuff_in_use = 0;
+    mem->mbuff_created = 0;
+    mem->clust_in_use = 0;
+    mem->clust_promised = 0;
+    mem->clust_created = 0;
+    
+    /* Initialize fblist (mbuff free list) */
+    mem->fblist.max_size = thread_quota;
+    mem->fblist.b_size = 0;
+    mem->fblist.num_elements = 0;
+    mem->fblist.max_elements = thread_quota;
+    mem->fblist.biggest = 0;
+    mem->fblist.data_size = 0;
+    mem->fblist.biggest_elements = 0;
+    mem->fblist.flags = 0;
+    mem->fblist.start = NULL;
+    mem->fblist.last = NULL;
+    mem->fblist.snd_una = NULL;
+    mem->fblist.send = NULL;
+    mem->fblist.holes = NULL;
+    mem->fblist.parent = NULL;
+    
+    /* Initialize fclist (cluster free list) */
+    mem->fclist.max_size = thread_quota;
+    mem->fclist.size = 0;
+    mem->fclist.biggest = 0;
+    mem->fclist.Out_Seq_size = 0;
+    mem->fclist.num_elements = 0;
+    mem->fclist.max_elements = (thread_quota / SMCLBYTES + 2);
+    mem->fclist.biggest_elements = 0;
+    mem->fclist.bytes_beyond = 0;
+    mem->fclist.run_length = 0;
+    mem->fclist.start = NULL;
+    mem->fclist.last = NULL;
+    mem->fclist.read_head = NULL;
+    mem->fclist.write_head = NULL;
+    mem->fclist.write_off = 0;
+    mem->fclist.read_off = 0;
+    mem->fclist.RB = NULL;
+    
+    /* Initialize hole list */
+    mem->hole_list = NULL;
+}
+
+/*
+ * Initialize cluster memory map for a thread
+ */
+void init_clust_mem_map(struct _clust_mem_map *map)
+{
+    memset(map, 0, sizeof(struct _clust_mem_map));
 }

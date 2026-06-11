@@ -60,6 +60,9 @@
 #undef num_loops
 #undef rate_condition
 #endif
+#undef sys_memory
+#undef clust_mem_map
+#undef cluster_id_counter
 
 tp_Socket *tp_allsocs;
 udp_Socket *udp_allsocs;
@@ -625,3 +628,35 @@ int *scps_runtime_other_proto_initialized_ref(void)
     return &g_scps_runtime_ctx->other_proto_initialized;
 }
 #endif
+
+/* Memory management TLS accessors for MCORE threading */
+
+struct _sys_memory *scps_runtime_sys_memory_ref(void)
+{
+    if (!g_scps_runtime_ctx) {
+        /* Fallback to static global (single-threaded mode) */
+        extern struct _sys_memory _sys_memory_global;
+        return &_sys_memory_global;
+    }
+    return &g_scps_runtime_ctx->sys_memory;
+}
+
+struct _clust_mem_map *scps_runtime_clust_mem_map_ref(void)
+{
+    if (!g_scps_runtime_ctx) {
+        /* Fallback to static global (single-threaded mode) */
+        extern struct _clust_mem_map _clust_mem_map_global;
+        return &_clust_mem_map_global;
+    }
+    return &g_scps_runtime_ctx->clust_mem_map;
+}
+
+int *scps_runtime_cluster_id_counter_ref(void)
+{
+    if (!g_scps_runtime_ctx) {
+        /* Fallback to static global (single-threaded mode) */
+        extern int _cluster_id_global;
+        return &_cluster_id_global;
+    }
+    return &g_scps_runtime_ctx->cluster_id_counter;
+}
